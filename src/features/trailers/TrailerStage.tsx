@@ -4,7 +4,7 @@ import { fetchMeta } from '../../integrations/stremio/metadata/meta';
 import { preferencesStore } from '../../stores/preferences';
 import { perfStore } from '../../stores/performance';
 import { createLogger } from '../../utils/logger';
-import { embedUrl, metaOf, readPlayerMessage, TRAILER_DELAY_MS } from './trailers';
+import { coverScale, embedUrl, metaOf, readPlayerMessage, TRAILER_DELAY_MS, TRAILER_LAYOUT, TRAILER_REVEAL_MS } from './trailers';
 
 const log = createLogger('trailers');
 
@@ -25,13 +25,18 @@ interface Playing {
  *  - Any focus change, leaving the screen, the app going to the background, an error or the
  *    end of the trailer removes the frame (which releases the player completely).
  *  - Hero trailers replace the hero artwork; card trailers play dimmed behind the page.
- *  - Low-tier devices: hero only. Setting "Off": nothing at all.
+ *  - Only the picture is ever shown: the trailer appears after it has played steadily for a
+ *    moment and hides again (artwork back) whenever the player pauses or buffers, so the
+ *    player's own play / pause / loading icons never show.
+ *  - Light on the device: the player is laid out at 640×360 and scaled up (YouTube then sends a
+ *    light stream); trailers behind focused posters only on high-tier devices.
+ *  - Setting "Off": nothing at all.
  */
 export function TrailerStage({ scope }: { scope: RefObject<HTMLElement | null> }) {
   const addons = useActiveAddons();
   const mode = preferencesStore.use((s) => s.appearance.trailers);
   const reduceMotion = preferencesStore.use((s) => s.appearance.reduceMotion);
-  const lowTier = perfStore.use((s) => s.tier === 'low');
+  const ambientAllowed = perfStore.use((s) => s.tier === 'high');
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [visible, setVisible] = useState(false);
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -56,7 +61,7 @@ export function TrailerStage({ scope }: { scope: RefObject<HTMLElement | null> }
     const schedule = (target: Element | null) => {
       stop();
       const meta = metaOf(target);
-      if (!meta || (lowTier && meta.placement !== 'hero')) return;
+      if (!meta || (!ambientAllowed && meta.placement !== 'hero')) return;
       timer = setTimeout(async () => {
         abort = new AbortController();
         const signal = abort.signal;
@@ -82,28 +87,45 @@ export function TrailerStage({ scope }: { scope: RefObject<HTMLElement | null> }
       window.removeEventListener('pagehide', stop);
       stop();
     };
-  }, [scope, enabled, lowTier]);
+  }, [scope, enabled, ambientAllowed]);
 
-  // Messages from the embedded player: fade in when it really plays, remove on end/error.
+  // Messages from the embedded player: show the picture only while it really plays.
   useEffect(() => {
     if (!playing) return;
+    let reveal: ReturnType<typeof setTimeout> | undefined;
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const signal = readPlayerMessage(e.origin, e.data);
-      if (signal === 'playing') setVisible(true);
-      else if (signal === 'ended' || signal === 'error') {
+      if (signal === 'playing') {
+        clearTimeout(reveal);
+        reveal = setTimeout(() => setVisible(true), TRAILER_REVEAL_MS);
+      } else if (signal === 'paused' || signal === 'buffering') {
+        clearTimeout(reveal);
+        setVisible(false);
+      } else if (signal === 'ended' || signal === 'error') {
         if (signal === 'error') log.info('trailer could not play');
+        clearTimeout(reveal);
         setVisible(false);
         setPlaying(null);
       }
     };
     window.addEventListener('message', onMessage);
-    // Some players never report state: show it after a while if nothing went wrong.
-    const fallback = setTimeout(() => setVisible(true), 4000);
     return () => {
       window.removeEventListener('message', onMessage);
-      clearTimeout(fallback);
+      clearTimeout(reveal);
     };
+  }, [playing]);
+
+  // Size the small player so it covers its area (hero or screen).
+  const stage = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    if (!playing || !stage.current) return;
+    const el = stage.current;
+    const update = () => setScale(coverScale(el.getBoundingClientRect()));
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, [playing]);
 
   useEffect(() => {
@@ -117,12 +139,19 @@ export function TrailerStage({ scope }: { scope: RefObject<HTMLElement | null> }
   const src = embedUrl(playing.ytId, { muted: playing.muted, origin: location.origin });
   if (!src) return null;
   const listen = () => {
-    // Ask the player to report its state (the documented embed message protocol).
-    frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'lumio' }), 'https://www.youtube-nocookie.com');
+    // Ask the player to report its state (the documented embed message protocol). The player
+    // may not be ready on the first message, so ask a few times; it answers once it is.
+    let n = 0;
+    const ask = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'lumio' }), 'https://www.youtube-nocookie.com');
+    ask();
+    const timer = setInterval(() => (++n > 10 || !frame.current ? clearInterval(timer) : ask()), 500);
   };
   return (
-    <div className={`trailer-stage trailer-stage--${playing.placement} ${visible ? 'is-visible' : ''}`} aria-hidden="true" data-testid="trailer-stage">
+    <div ref={stage} className={`trailer-stage trailer-stage--${playing.placement} ${visible ? 'is-visible' : ''}`} aria-hidden="true" data-testid="trailer-stage">
       <iframe
+        width={TRAILER_LAYOUT.width}
+        height={TRAILER_LAYOUT.height}
+        style={{ transform: `translate(-50%, -50%) scale(${scale.toFixed(3)})` }}
         key={playing.key}
         ref={frame}
         className="trailer-stage__frame"

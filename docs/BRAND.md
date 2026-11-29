@@ -7,6 +7,23 @@ does not use, imitate or refer to any other product's brand.
 The interactive proposal that was approved is in [`docs/design/phase2-proposal.html`](design/phase2-proposal.html).
 Open it in a browser to see the variants, the intro with sound, the AI states and the layouts.
 
+## Original artwork (the logo itself)
+
+The owner's original artwork is the logo. These files are extracted from it as transparent PNGs:
+the light became alpha, so they sit cleanly on any dark surface.
+
+| File | Use |
+| --- | --- |
+| `public/brand/lumio-symbol.png` | The colour symbol: top bar, onboarding, splash, About, drawn fallback intro |
+| `public/brand/lumio-wordmark.png` | The "LUMIO" wordmark: splash, About |
+| `public/brand/lumio-ring.png` | The light-ring loader (turning) for playback preparing and buffering |
+| `public/brand/lumio-icon.png` | Web favicon |
+| `android/…/res/drawable-{xhdpi,xxhdpi,xxxhdpi}/lumio_icon.png` | Launcher icon (the rounded-square app icon from the artwork) |
+| `android/…/res/drawable-xhdpi/lumio_banner.png` | Android TV banner: symbol and wordmark, 640 × 360 |
+
+The one-colour (white / monochrome) symbol is a vector traced from the white version in the
+artwork.
+
 ## Geometry (single source)
 
 `src/brand/geometry.ts` holds every path, in a 100 × 100 box:

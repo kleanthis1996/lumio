@@ -638,6 +638,17 @@
   }
 }
 
+.spinner__ring-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: spin 1300ms linear infinite;
+}
+
+[data-reduce-motion='true'] .spinner__ring-img {
+  animation-duration: 4s;
+}
+
 .spinner__track {
   fill: none;
   stroke: rgb(220 207 255 / 0.14);

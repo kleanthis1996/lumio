@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BRAND_COLORS as C, CENTERLINE_PATH, FLARE, SHEEN_PATH, SYMBOL_PATH } from './geometry';
+import { BRAND_COLORS as C, BRAND_IMAGES, CENTERLINE_PATH, FLARE } from './geometry';
 import { playStartupSound } from './startupSound';
 
 export type IntroMode = 'full' | 'short';
@@ -248,8 +248,8 @@ function SvgIntro({ mode, sound, lite, onDone }: { mode: IntroMode; sound: boole
         {lite ? null : <rect ref={refs.atmos} width="640" height="360" fill="url(#intro-atmos)" style={{ opacity: 0 }} />}
         <g ref={refs.mark} transform="translate(268 74) scale(1.04)">
           <g mask="url(#intro-reveal)">
-            <path d={SYMBOL_PATH} fill="url(#intro-body)" />
-            {lite ? null : <path d={SHEEN_PATH} fill="url(#intro-sheen)" />}
+            {/* The original symbol artwork, aligned to the traced geometry the light follows. */}
+            <image href={BRAND_IMAGES.symbol} x="-0.5" y="-12" width="118" height="118" />
           </g>
           <path ref={refs.trail} d={CENTERLINE_PATH} fill="none" stroke="#e9dcff" strokeWidth="1.6" strokeLinecap="round" style={{ opacity: 0 }} />
           <circle ref={refs.flare} cx={FLARE.x} cy={FLARE.y} r={FLARE.r} fill="url(#intro-flare)" style={{ opacity: 0 }} />

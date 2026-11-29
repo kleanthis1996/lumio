@@ -321,57 +321,42 @@ ol {
 .lumio-logo {
   display: inline-flex;
   align-items: center;
-  gap: 0.45em;
+  gap: 0.35em;
   line-height: 1;
 }
 
-/* Wordmark: thin, widely spaced capitals (matches the approved reference). */
-.lumio-logo__word {
-  font-weight: 300;
-  letter-spacing: var(--tracking-wordmark);
-  font-size: 0.9em;
-  margin-right: calc(-1 * var(--tracking-wordmark));
+.lumio-wordmark {
+  display: block;
 }
 
 .lumio-mark {
   display: block;
   overflow: visible;
+  object-fit: contain;
 }
 
-.lumio-mark.is-animated .lumio-mark__reveal {
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: mark-draw 1300ms var(--ease-standard) 150ms forwards;
+/* Onboarding / splash: a sweep of light reveals the original symbol. */
+.lumio-mark.is-animated {
+  -webkit-mask-image: linear-gradient(120deg, #000 40%, transparent 60%);
+  mask-image: linear-gradient(120deg, #000 40%, transparent 60%);
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-position: 100% 0;
+  mask-position: 100% 0;
+  animation: mark-reveal 1400ms var(--ease-standard) 150ms forwards;
 }
 
-.lumio-mark.is-animated .lumio-mark__flare {
-  opacity: 0;
-  animation: mark-flare 900ms ease-out 1250ms forwards;
-}
-
-@keyframes mark-draw {
+@keyframes mark-reveal {
   to {
-    stroke-dashoffset: 0;
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
   }
 }
 
-@keyframes mark-flare {
-  40% {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.85;
-  }
-}
-
-[data-reduce-motion='true'] .lumio-mark.is-animated .lumio-mark__reveal {
+[data-reduce-motion='true'] .lumio-mark.is-animated {
   animation: none;
-  stroke-dashoffset: 0;
-}
-
-[data-reduce-motion='true'] .lumio-mark.is-animated .lumio-mark__flare {
-  animation: none;
-  opacity: 0.85;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .icon {

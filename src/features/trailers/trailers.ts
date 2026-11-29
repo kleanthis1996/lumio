@@ -8,6 +8,19 @@
  */
 
 export const TRAILER_DELAY_MS = 5000;
+/** The trailer is shown only after it has played steadily this long (the player's own start-up icons are gone by then). */
+export const TRAILER_REVEAL_MS = 1200;
+/**
+ * The player is laid out at this small size and scaled up: YouTube then picks a light stream
+ * (≈360p) that TV boxes decode smoothly, behind a dimmed, blurred-by-scale backdrop.
+ */
+export const TRAILER_LAYOUT = { width: 640, height: 360 } as const;
+
+/** Scale that makes the small player cover a box, with extra over-scan to push the player's own edge chrome out of view. */
+export function coverScale(box: { width: number; height: number }, overscan = 1.18): number {
+  if (!(box.width > 0) || !(box.height > 0)) return 1;
+  return Math.max(box.width / TRAILER_LAYOUT.width, box.height / TRAILER_LAYOUT.height) * overscan;
+}
 export const YT_EMBED_ORIGIN = 'https://www.youtube-nocookie.com';
 const YT_ORIGINS = new Set(['https://www.youtube-nocookie.com', 'https://www.youtube.com']);
 
@@ -31,7 +44,7 @@ export function embedUrl(ytId: string, opts: { muted: boolean; origin?: string }
   return `${YT_EMBED_ORIGIN}/embed/${encodeURIComponent(ytId)}?${q.toString()}`;
 }
 
-export type PlayerSignal = 'playing' | 'ended' | 'error' | null;
+export type PlayerSignal = 'playing' | 'paused' | 'buffering' | 'ended' | 'error' | null;
 
 /**
  * Reads a message from the embedded player. Anything not from a YouTube origin, not JSON or
@@ -52,6 +65,8 @@ export function readPlayerMessage(origin: string, data: unknown): PlayerSignal {
     m.event === 'onStateChange' ? m.info : m.event === 'infoDelivery' && m.info && typeof m.info === 'object' ? (m.info as { playerState?: unknown }).playerState : undefined;
   if (state === 1) return 'playing';
   if (state === 0) return 'ended';
+  if (state === 2) return 'paused';
+  if (state === 3 || state === -1 || state === 5) return 'buffering';
   return null;
 }
 

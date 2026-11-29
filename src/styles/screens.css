@@ -55,10 +55,6 @@
 }
 
 .splash__word {
-  font-size: var(--text-2xl);
-  font-weight: 300;
-  letter-spacing: var(--tracking-wordmark);
-  margin-right: calc(-1 * var(--tracking-wordmark));
   opacity: 0;
   animation: rise 700ms var(--ease-standard) 600ms forwards;
 }
@@ -1893,6 +1889,7 @@
 .trailer-stage {
   position: absolute;
   z-index: 0;
+  contain: strict;
   left: 0;
   right: 0;
   top: 0;
@@ -1919,14 +1916,16 @@
   opacity: 0.42;
 }
 
+/* Laid out small (640×360) and scaled to cover: light stream, player edges pushed out of view. */
 .trailer-stage__frame {
   position: absolute;
-  /* Slight over-scan hides the player's own edges. */
-  left: -5%;
-  top: -10%;
-  width: 110%;
-  height: 120%;
+  left: 50%;
+  top: 50%;
+  width: 640px;
+  height: 360px;
   border: 0;
+  transform-origin: 50% 50%;
+  pointer-events: none;
 }
 
 .trailer-stage__shade {

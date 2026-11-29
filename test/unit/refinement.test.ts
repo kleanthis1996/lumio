@@ -31,7 +31,7 @@ describe('brand: startup intro', () => {
   });
 
   it('one geometry source: the light path starts and ends inside the symbol box', () => {
-    assert.match(SYMBOL_PATH, /^M[\d. ]+C/);
+    assert.match(SYMBOL_PATH, /^M[\d. ]+ L.*Z$/);
     const nums = CENTERLINE_PATH.match(/-?\d+(\.\d+)?/g)!.map(Number);
     assert.ok(nums.every((n) => n >= 0 && n <= 100));
   });
@@ -117,6 +117,15 @@ describe('trailers', () => {
     assert.equal(readPlayerMessage('https://evil.example', msg({ event: 'infoDelivery', info: { playerState: 1 } })), null);
     assert.equal(readPlayerMessage('https://www.youtube.com', 'not json'), null);
     assert.equal(readPlayerMessage('https://www.youtube.com', { event: 'onError' }), null);
+    assert.equal(readPlayerMessage('https://www.youtube.com', msg({ event: 'infoDelivery', info: { playerState: 3 } })), 'buffering');
+    assert.equal(readPlayerMessage('https://www.youtube.com', msg({ event: 'onStateChange', info: 2 })), 'paused');
+  });
+
+  it('lays the player out small and scales it to cover its area with over-scan', async () => {
+    const { coverScale } = await import('../../src/features/trailers/trailers');
+    assert.equal(coverScale({ width: 1920, height: 1080 }, 1).toFixed(2), '3.00');
+    assert.ok(coverScale({ width: 1920, height: 760 }) > 3);
+    assert.equal(coverScale({ width: 0, height: 0 }), 1);
   });
 });
 

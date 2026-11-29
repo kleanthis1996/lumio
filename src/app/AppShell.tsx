@@ -57,7 +57,7 @@ export function TopNav() {
     <header className={`topnav ${hidden ? 'is-scrolled' : ''}`} data-nav-zone="nav">
       <nav className="topnav__bar" aria-label={t('nav.label')} data-nav-row="topnav">
         <span className="topnav__logo" aria-label="LUMIO">
-          <LumioMark size="2.25rem" />
+          <LumioMark size="2.9rem" />
         </span>
         <div className="topnav__main">
           {MAIN.map((item) => (

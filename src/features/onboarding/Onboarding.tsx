@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { navigate, paths } from '../../app/router';
-import { LumioMark } from '../../brand/LumioLogo';
+import { LumioMark, LumioWordmark } from '../../brand/LumioLogo';
 import { Button } from '../../components/buttons/Button';
 import { detectDeviceLocale, LOCALES, setLocale, translate, useT, type Locale } from '../../i18n';
 import type { ImportResult } from '../../integrations/stremio/account/account';
@@ -110,7 +110,9 @@ export function Splash({ status }: { status: string }) {
     <div className="splash" role="status" aria-label={status}>
       <div className="splash__inner">
         <LumioMark size="8rem" animated />
-        <span className="splash__word">LUMIO</span>
+        <span className="splash__word" aria-hidden="true">
+          <LumioWordmark height="2.2rem" />
+        </span>
         <span className="splash__status">{status}</span>
       </div>
     </div>
