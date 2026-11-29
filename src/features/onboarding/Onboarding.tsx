@@ -78,7 +78,6 @@ export function Onboarding() {
         </section>
       ) : (
         <section className="onboarding__panel onboarding__panel--account" key="account">
-          <LumioMark size="4.5rem" />
           <h1 className="onboarding__title onboarding__title--md">{t('account.title')}</h1>
           <p className="onboarding__lead">{t('account.lead')}</p>
           <StremioSignIn

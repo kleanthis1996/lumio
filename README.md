@@ -23,7 +23,7 @@ LUMIO is an independent, TV-first entertainment client for Stremio-compatible ad
   - stream ranking by quality, format, device support and declared audio language;
   - automatic fallback, including recovery from mid-playback failures at the same position.
 - D-pad / remote navigation: spatial focus engine, row memory, focus restoration, dev remote overlay, 1080p/4K preview.
-- Setup with your Stremio account: sign in once, review your addons, and go straight to your own catalogs (demo library optional).
+- Setup with your Stremio account, by scanning a QR code with your phone (no password on the TV) or with e-mail and password: sign in once, review your addons, and go straight to your own catalogs (demo library optional).
 - Greek/English localisation, text size options, reduced motion, experience levels with an optional PIN.
 - Adaptive performance:
   - device-tier detection and per-tier budgets: image sizes, rows, request concurrency, effects;
@@ -134,7 +134,7 @@ Full command list: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). In the original
 | Content-Security-Policy, background pause & save, Back contract for the TV host | **Working** (e2e tested) |
 | Adaptive performance: device detection, low/mid/high budgets, lighter effects, sized artwork, request limiter, deferred rows, row windowing, cache caps, jank & memory-pressure downgrade, code splitting | **Working** (unit + e2e tested; lab-measured on simulated tiers, `npm run perf`). See `docs/PERFORMANCE.md` |
 | Real-device performance baselines (test matrix, Macrobenchmark) | **Pending**: benchmark module written, not run |
-| Setup with Stremio account: sign in → review → your own addons installed; demo only on request | **Working** (unit + e2e tested against a simulated Stremio API; not yet tried against the real service). Request format from Stremio's open-source clients; password and session key are never stored |
+| Setup with Stremio account, by QR code from the phone (default) or e-mail/password: sign in → review → your own addons installed; demo only on request | **Working** (unit + e2e tested against a simulated Stremio API; not yet tried against the real service). Request format from Stremio's open-source clients; password and session key are never stored |
 | Library & watch-progress sync with the Stremio account | **Pending**: via stremio-core |
 | Torrent (P2P) playback | **Not available**: shown as unsupported, never faked |
 | Bridge to the native player (`NativeBridgeEngine`, protocol v1) | **Working against a fake host** (unit tested) |

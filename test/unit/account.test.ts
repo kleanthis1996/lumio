@@ -108,3 +108,51 @@ describe('Stremio account: imported addons are validated like manual ones', () =
     assert.throws(() => parseAddonCollection({}), StremioApiError);
   });
 });
+
+describe('Stremio account: sign in from the phone (device link)', () => {
+  function linkApi({ approveAfter = 2, link = 'https://www.stremio.com/link?code=AB12', code = 'AB12' } = {}) {
+    const calls: { method: StremioMethod; body: Record<string, unknown> }[] = [];
+    let reads = 0;
+    const transport: ApiTransport = async (method, body) => {
+      calls.push({ method, body });
+      const reply = (x: unknown) => ({ status: 200, body: JSON.stringify(x) });
+      if (method === 'linkCreate') return reply({ result: { code, link, qrcode: 'ignored' } });
+      if (method === 'linkRead') return ++reads >= approveAfter ? reply({ result: { authKey: 'LINKED-KEY' } }) : reply({ error: { message: 'Not linked yet', code: 1 } });
+      if (method === 'addonCollectionGet') return reply({ result: { addons: [{ transportUrl: 'https://v3-cinemeta.strem.io/manifest.json', manifest: manifest('com.linvo.cinemeta') }] } });
+      return reply({ result: { success: true } });
+    };
+    return { calls, transport };
+  }
+
+  it('creates a code, waits for approval, then imports with the linked session and signs it out', async () => {
+    const { createLinkCode, pollLinkCode } = await import('../../src/integrations/stremio/account/account');
+    const api = linkApi();
+    const lc = await createLinkCode({ transport: api.transport });
+    assert.deepEqual(lc, { code: 'AB12', link: 'https://www.stremio.com/link?code=AB12' });
+    assert.equal(await pollLinkCode(lc.code, { transport: api.transport }), null, 'not approved yet');
+    const r = await pollLinkCode(lc.code, { transport: api.transport });
+    assert.equal(r?.addons[0].manifest.id, 'com.linvo.cinemeta');
+    assert.equal(r?.email, '');
+    await new Promise((res) => setTimeout(res, 0));
+    assert.deepEqual(
+      api.calls.map((c) => c.method),
+      ['linkCreate', 'linkRead', 'linkRead', 'addonCollectionGet', 'logout'],
+    );
+    assert.deepEqual(api.calls[3].body, { type: 'AddonCollectionGet', authKey: 'LINKED-KEY', update: true });
+  });
+
+  it('refuses link pages outside Stremio and malformed codes', async () => {
+    const { createLinkCode } = await import('../../src/integrations/stremio/account/account');
+    await assert.rejects(createLinkCode({ transport: linkApi({ link: 'https://evil.example/phish' }).transport }));
+    await assert.rejects(createLinkCode({ transport: linkApi({ link: 'http://www.stremio.com/link' }).transport }));
+    await assert.rejects(createLinkCode({ transport: linkApi({ code: '../../x' }).transport }));
+  });
+
+  it('builds the documented GET URLs and rejects unsafe codes', async () => {
+    const { linkUrl } = await import('../../src/integrations/stremio/account/stremioApi');
+    assert.equal(linkUrl('linkCreate', {}), 'https://link.stremio.com/api/v2/create?type=Create');
+    assert.equal(linkUrl('linkRead', { code: 'AB12' }), 'https://link.stremio.com/api/v2/read?type=Read&code=AB12');
+    assert.equal(linkUrl('login', {}), null);
+    assert.throws(() => linkUrl('linkRead', { code: 'a&type=Create' }));
+  });
+});

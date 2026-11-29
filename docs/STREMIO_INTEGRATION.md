@@ -40,7 +40,11 @@ References used:
 
 ## Stremio account: addon import
 
-**Implemented:** during setup (and later in Settings → Stremio account), the user signs in with their Stremio e-mail and password. LUMIO then:
+**Implemented:** during setup (and later in Settings → Stremio account), the user signs in in one of two ways:
+- **From the phone (default):** the TV shows a QR code and a short code. The user approves it on the phone, so no password is typed on the TV.
+- **With e-mail and password on the TV.**
+
+LUMIO then:
 1. reads the account's installed addons;
 2. signs out again;
 3. shows the list for review: torrent addons are marked as not supported yet, and local-only or invalid ones are listed as skipped;
@@ -57,10 +61,15 @@ Every addon is validated exactly like a manually added one (`normalizeManifestUr
   - `{ "type": "Login", "email", "password", "facebook": false }`
   - `{ "type": "AddonCollectionGet", "authKey", "update": true }`
   - `{ "type": "Logout", "authKey" }`
+- stremio-core device link (`LinkRequest` in `request.rs`, `LinkCodeResponse`/`LinkAuthKey` in `response.rs`, `LINK_API_URL` in `constants.rs`, `models/link.rs`):
+  - `GET https://link.stremio.com/api/v2/create?type=Create` → `{ result: { code, link, qrcode } }`
+  - `GET https://link.stremio.com/api/v2/read?type=Read&code=…` → `{ result: { authKey } }` once the code is approved.
+  - LUMIO repeats the read every 3 s for up to 5 minutes, then offers a new code.
+  - The QR code is drawn by LUMIO from `link` (`src/utils/qr.ts`, verified with an independent decoder), and only https links on stremio.com are accepted.
 
 **Code:**
 - `account/stremioApi.ts`: envelope parsing and two transports. On Android the request is made by the native host (`LumioNative.stremioApi`, so the WebView's CORS rules do not apply); in a browser it uses `fetch`.
-- `account/account.ts`: `importAddonCollection`, `parseAddonCollection`.
+- `account/account.ts`: `importAddonCollection`, `createLinkCode`, `pollLinkCode`, `parseAddonCollection`.
 - `features/account/StremioSignIn.tsx`: form → review → confirm.
 
 **Privacy:**

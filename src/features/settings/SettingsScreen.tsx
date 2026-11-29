@@ -398,7 +398,7 @@ function AccountSection() {
         <div className="info-card">
           <Icon name="link" size="1.75rem" />
           <div>
-            <strong>{t('account.linkedAs', { email: linked.email })}</strong>
+            <strong>{linked.email ? t('account.linkedAs', { email: linked.email }) : t('account.linkedNoEmail')}</strong>
             {importedAt ? <p>{t('account.lastImport', { date: new Date(importedAt).toLocaleDateString(locale === 'el' ? 'el-GR' : 'en-GB') })}</p> : null}
           </div>
         </div>

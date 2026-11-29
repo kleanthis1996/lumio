@@ -57,15 +57,17 @@ class LumioBridge(
 
     /**
      * Optional in protocol v1: one request to the Stremio account API, made natively so the
-     * WebView's CORS rules do not apply. Only the three methods LUMIO uses are allowed, only to
-     * https://api.strem.io. The body (which contains the password for `login`) is never logged.
+     * WebView's CORS rules do not apply. Only the requests LUMIO uses are allowed (login,
+     * addonCollectionGet, logout on https://api.strem.io; the device-link create/read on
+     * https://link.stremio.com). The body (which contains the password for `login`) is never logged.
      * The reply arrives as app event {"type":"api","requestId","status","body"}; status 0 = network error.
      */
     @JavascriptInterface
     fun stremioApi(requestId: String, method: String, bodyJson: String) {
         if (!trusted) return
         val id = requestId.take(64)
-        if (method !in STREMIO_METHODS || bodyJson.length > 64 * 1024) {
+        val target = stremioTarget(method, bodyJson)
+        if (target == null) {
             emitAppEvent(JSONObject().put("type", "api").put("requestId", id).put("status", 0))
             return
         }
@@ -73,14 +75,18 @@ class LumioBridge(
             var status = 0
             var body = ""
             try {
-                val conn = URL("https://api.strem.io/api/$method").openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"
+                val conn = URL(target.first).openConnection() as HttpURLConnection
                 conn.connectTimeout = 15_000
                 conn.readTimeout = 20_000
-                conn.doOutput = true
                 conn.instanceFollowRedirects = false
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(bodyJson.toByteArray(Charsets.UTF_8)) }
+                if (target.second != null) {
+                    conn.requestMethod = "POST"
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.outputStream.use { it.write(target.second!!.toByteArray(Charsets.UTF_8)) }
+                } else {
+                    conn.requestMethod = "GET"
+                }
                 status = conn.responseCode
                 val stream = if (status in 200..299) conn.inputStream else conn.errorStream
                 body = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
@@ -167,7 +173,26 @@ class LumioBridge(
 
     companion object {
         const val PROTOCOL_VERSION = 1
-        private val STREMIO_METHODS = setOf("login", "addonCollectionGet", "logout")
+        private val STREMIO_POST_METHODS = setOf("login", "addonCollectionGet", "logout")
+        private val LINK_CODE = Regex("^[A-Za-z0-9_-]{1,32}$")
+
+        /**
+         * URL and POST body (null = GET) for an allowed Stremio request, or null if not allowed.
+         * Mirrors src/integrations/stremio/account/stremioApi.ts.
+         */
+        fun stremioTarget(method: String, bodyJson: String): Pair<String, String?>? {
+            if (bodyJson.length > 64 * 1024) return null
+            return when (method) {
+                in STREMIO_POST_METHODS -> "https://api.strem.io/api/$method" to bodyJson
+                "linkCreate" -> "https://link.stremio.com/api/v2/create?type=Create" to null
+                "linkRead" -> {
+                    val code = runCatching { JSONObject(bodyJson).optString("code") }.getOrNull()
+                    if (code == null || !LINK_CODE.matches(code)) null
+                    else "https://link.stremio.com/api/v2/read?type=Read&code=$code" to null
+                }
+                else -> null
+            }
+        }
         private const val MAX_API_RESPONSE = 8 * 1024 * 1024
 
         private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")

@@ -1489,8 +1489,17 @@
 /* Stremio account sign-in & review (onboarding and Settings) */
 .onboarding__panel--account {
   align-items: stretch;
-  width: min(46rem, 100%);
+  width: min(84rem, 100%);
   text-align: left;
+  gap: var(--space-5);
+}
+.onboarding__panel--account .onboarding__title {
+  text-align: left;
+  font-size: var(--text-xxl, 2.75rem);
+}
+.onboarding__panel--account .onboarding__lead {
+  font-size: var(--text-lg);
+  max-width: none;
 }
 .account-form,
 .account-review {
@@ -1535,4 +1544,56 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   white-space: nowrap;
+}
+
+/* Sign in from the phone (QR) */
+.phone-signin {
+  display: flex;
+  gap: var(--space-8);
+  align-items: flex-start;
+}
+.phone-signin__qr {
+  flex-shrink: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: #fff;
+  line-height: 0;
+}
+.phone-signin__placeholder {
+  width: 18rem;
+  height: 18rem;
+  display: grid;
+  place-items: center;
+  color: var(--lumio-midnight, #080d1b);
+}
+.phone-signin__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.phone-signin__steps {
+  margin: 0;
+  padding-left: 1.4em;
+  list-style: decimal;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+}
+.phone-signin .footnote {
+  overflow-wrap: anywhere;
+}
+
+.phone-signin__status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-md);
+}
+
+.account-form__actions--more {
+  margin-top: var(--space-2);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
 }

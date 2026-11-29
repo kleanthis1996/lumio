@@ -2,14 +2,19 @@ import { onNativeAppEvent } from '../../native/appEvents';
 
 /**
  * Minimal client for the Stremio account API, limited to what LUMIO needs to import the user's
- * addon collection: `login`, `addonCollectionGet`, `logout`.
+ * addon collection: `login`, `addonCollectionGet`, `logout`, plus the device-link flow used for
+ * "sign in from your phone" (`linkCreate`, `linkRead`).
  *
  * Source of the request format (not guessed): Stremio's own open-source clients —
  *  - stremio-api-client (apiClient.js): POST `${endpoint}/api/${method}`, JSON body, the reply is
  *    `{ result }` or `{ error }`; default endpoint https://api.strem.io;
  *  - stremio-core (src/types/api/request.rs): bodies
  *    `{ type: "Login", email, password, facebook: false }`,
- *    `{ type: "AddonCollectionGet", authKey, update: true }`, `{ type: "Logout", authKey }`.
+ *    `{ type: "AddonCollectionGet", authKey, update: true }`, `{ type: "Logout", authKey }`;
+ *  - stremio-core link flow (src/types/api/request.rs, response.rs, constants.rs, models/link.rs):
+ *    GET https://link.stremio.com/api/v2/create?type=Create → `{ result: { code, link, qrcode } }`,
+ *    GET https://link.stremio.com/api/v2/read?type=Read&code=… → `{ result: { authKey } }` once the
+ *    user approved the code on another device (the caller repeats the read).
  *
  * Privacy: the password and the session key exist only inside one call; nothing here is logged
  * or stored. On Android the request is made by the native host (no browser CORS involved);
@@ -17,7 +22,8 @@ import { onNativeAppEvent } from '../../native/appEvents';
  */
 
 export const STREMIO_API = 'https://api.strem.io/api/';
-const METHODS = ['login', 'addonCollectionGet', 'logout'] as const;
+export const STREMIO_LINK_API = 'https://link.stremio.com/api/v2/';
+const METHODS = ['login', 'addonCollectionGet', 'logout', 'linkCreate', 'linkRead'] as const;
 export type StremioMethod = (typeof METHODS)[number];
 
 export class StremioApiError extends Error {
@@ -35,20 +41,36 @@ export type ApiTransport = (method: StremioMethod, body: Record<string, unknown>
 
 const TIMEOUT_MS = 20_000;
 
+export const LINK_CODE = /^[A-Za-z0-9_-]{1,32}$/;
+
+/** GET URL for the link flow, or null for the POST methods. */
+export function linkUrl(method: StremioMethod, body: Record<string, unknown>): string | null {
+  if (method === 'linkCreate') return `${STREMIO_LINK_API}create?type=Create`;
+  if (method === 'linkRead') {
+    const code = typeof body.code === 'string' && LINK_CODE.test(body.code) ? body.code : null;
+    if (!code) throw new StremioApiError('service', 'Invalid link code');
+    return `${STREMIO_LINK_API}read?type=Read&code=${encodeURIComponent(code)}`;
+  }
+  return null;
+}
+
 export const fetchTransport: ApiTransport = async (method, body, signal) => {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
   const onAbort = () => ac.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    const res = await fetch(STREMIO_API + method, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      signal: ac.signal,
-    });
+    const link = linkUrl(method, body);
+    const res = link
+      ? await fetch(link, { method: 'GET', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ac.signal })
+      : await fetch(STREMIO_API + method, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          signal: ac.signal,
+        });
     return { status: res.status, body: await res.text() };
   } catch {
     throw new StremioApiError('network', 'Could not reach Stremio');

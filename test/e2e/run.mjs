@@ -77,10 +77,12 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await page.waitForSelector('.language-choices', { timeout: 6000 });
     assert.equal(await waitForFocus((id) => id?.startsWith('lang:')), 'lang:en');
     await press('Enter');
-    assert.equal(await waitForFocus((id) => id === 'onboarding:email'), 'onboarding:email', 'setup starts at the account e-mail field');
+    // No Stremio service in this test: the QR code cannot be created, so "New code" is offered.
+    assert.ok((await waitForFocus((id) => id === 'onboarding:use-password' || id === 'onboarding:newcode'))?.startsWith('onboarding:'), 'setup opens on the account step');
     assert.ok(await page.isVisible('text=Connect your Stremio account'));
-    await pressUntil('ArrowDown', (id) => id?.startsWith('onboarding:') && id !== 'onboarding:email' && id !== 'onboarding:password');
-    await pressUntil('ArrowRight', (id) => id === 'onboarding:demo');
+    assert.ok(await page.isVisible('text=Scan with your phone'));
+    await pressUntil('ArrowDown', (id) => ['onboarding:demo', 'onboarding:skip', 'onboarding:back'].includes(id));
+    await pressUntil('ArrowLeft', (id) => id === 'onboarding:demo');
     await press('Enter');
     await page.waitForSelector('.hero__title', { timeout: 6000 });
     await waitForFocus((id) => id?.startsWith('hero:play'));
@@ -349,30 +351,68 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.deepEqual(await page.evaluate(() => window.__cspViolations), []);
   });
 
-  it('setup with a Stremio account: sign in, review the addons, then straight to real catalogs', async () => {
+  /** Fresh app with a simulated Android host that answers like Stremio; the account holds the fixture addon. */
+  const accountContext = async ({ approveAfterReads = 2 } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US' });
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-    // Simulated Android host answering like api.strem.io; the account holds the fixture addon.
-    await ctx.addInitScript((manifestUrl) => {
-      window.__apiCalls = [];
-      window.LumioNative = {
-        stremioApi(requestId, method, bodyJson) {
-          const body = JSON.parse(bodyJson);
-          window.__apiCalls.push({ method, type: body.type });
-          const reply = async () => {
-            if (method === 'login') return body.password === 'correct horse' ? { result: { authKey: 'k-1', user: { email: body.email } } } : { error: { message: 'Wrong password', code: 3 } };
-            if (method === 'addonCollectionGet') return { result: { addons: [{ transportUrl: manifestUrl, manifest: await (await fetch(manifestUrl)).json(), flags: {} }] } };
-            return { result: { success: true } };
-          };
-          void reply().then((r) => window.__lumioNativeAppEvent(JSON.stringify({ type: 'api', requestId, status: 200, body: JSON.stringify(r) })));
-        },
-      };
-    }, addonUrl);
+    await ctx.addInitScript(
+      ({ manifestUrl, approveAfterReads }) => {
+        window.__apiCalls = [];
+        let reads = 0;
+        window.LumioNative = {
+          stremioApi(requestId, method, bodyJson) {
+            const body = JSON.parse(bodyJson);
+            window.__apiCalls.push(method);
+            const reply = async () => {
+              if (method === 'login') return body.password === 'correct horse' ? { result: { authKey: 'k-1', user: { email: body.email } } } : { error: { message: 'Wrong password', code: 3 } };
+              if (method === 'linkCreate') return { result: { code: 'TV42', link: 'https://www.stremio.com/link?code=TV42', qrcode: '' } };
+              if (method === 'linkRead') return ++reads >= approveAfterReads ? { result: { authKey: 'k-2' } } : { error: { message: 'pending', code: 1 } };
+              if (method === 'addonCollectionGet') return { result: { addons: [{ transportUrl: manifestUrl, manifest: await (await fetch(manifestUrl)).json(), flags: {} }] } };
+              return { result: { success: true } };
+            };
+            void reply().then((r) => window.__lumioNativeAppEvent(JSON.stringify({ type: 'api', requestId, status: 200, body: JSON.stringify(r) })));
+          },
+        };
+      },
+      { manifestUrl: addonUrl, approveAfterReads },
+    );
     const p = await ctx.newPage();
     const errors = [];
     p.on('pageerror', (e) => errors.push(e.message));
     await p.goto(base);
     await p.waitForSelector('.language-choices', { timeout: 6000 });
+    await p.keyboard.press('Enter');
+    return { ctx, p, errors };
+  };
+
+  const expectImportedHome = async (p) => {
+    await p.waitForSelector('text=Found 1 content source in your account', { timeout: 15000 });
+    assert.ok(await p.isVisible('.account-review__list >> text=LUMIO Test Addon'));
+    await p.waitForSelector('[data-nav-id="onboarding:confirm"]:focus', { timeout: 3000 });
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('.row__title >> text=Test Movies', { timeout: 8000 });
+    assert.equal(await p.locator('.demo-badge').count(), 0, 'no demo content after importing the account');
+    const stored = await p.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join(' '));
+    assert.ok(!/correct horse|k-1|k-2/.test(stored), 'no password or session key stored');
+  };
+
+  it('setup with Stremio from the phone: QR code, approval on the phone, then straight to real catalogs', async () => {
+    const { ctx, p, errors } = await accountContext({ approveAfterReads: 2 });
+    await p.waitForSelector('svg.qr', { timeout: 6000 });
+    assert.ok(await p.isVisible('text=TV42'), 'the code is also shown for typing');
+    assert.ok(await p.isVisible('text=Waiting for your phone'));
+    await expectImportedHome(p);
+    const calls = await p.evaluate(() => window.__apiCalls);
+    assert.deepEqual(calls.slice(0, 1), ['linkCreate']);
+    assert.deepEqual(calls.slice(-2), ['addonCollectionGet', 'logout'], 'session is signed out right after the import');
+    assert.ok(!calls.includes('login'), 'no password involved');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  it('setup with Stremio e-mail and password on the TV (alternative)', async () => {
+    const { ctx, p, errors } = await accountContext({ approveAfterReads: 1e9 });
+    await p.waitForSelector('[data-nav-id="onboarding:use-password"]:focus', { timeout: 5000 });
     await p.keyboard.press('Enter');
     await p.waitForSelector('[data-nav-id="onboarding:email"]:focus', { timeout: 5000 });
     await p.keyboard.type('viewer@example.com');
@@ -384,17 +424,11 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await p.focus('[data-nav-id="onboarding:password"]');
     await p.keyboard.type('correct horse');
     await p.keyboard.press('Enter');
-    await p.waitForSelector('text=Found 1 content source in your account', { timeout: 6000 });
-    assert.ok(await p.isVisible('.account-review__list >> text=LUMIO Test Addon'));
-    await p.waitForSelector('[data-nav-id="onboarding:confirm"]:focus', { timeout: 3000 });
-    await p.keyboard.press('Enter');
-    await p.waitForSelector('.row__title >> text=Test Movies', { timeout: 8000 });
-    assert.equal(await p.locator('.demo-badge').count(), 0, 'no demo content after importing the account');
-    const calls = await p.evaluate(() => window.__apiCalls.map((c) => c.type));
-    assert.deepEqual(calls, ['Login', 'Login', 'AddonCollectionGet', 'Logout'], 'session is signed out right after the import');
-    const stored = await p.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
+    await expectImportedHome(p);
+    const calls = await p.evaluate(() => window.__apiCalls.filter((m) => m !== 'linkCreate' && m !== 'linkRead'));
+    assert.deepEqual(calls, ['login', 'login', 'addonCollectionGet', 'logout']);
+    const stored = await p.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join(' '));
     assert.ok(stored.includes('viewer@example.com'), 'the linked e-mail is remembered');
-    assert.ok(!stored.includes('correct horse') && !stored.includes('k-1'), 'no password or session key stored');
     assert.deepEqual(errors, []);
     await ctx.close();
   });

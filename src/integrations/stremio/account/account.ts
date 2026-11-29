@@ -1,12 +1,13 @@
 import { normalizeManifestUrl } from '../../../utils/url';
 import { validateManifest } from '../addons/manifest';
 import type { Manifest } from '../types';
-import { callStremio, defaultTransport, StremioApiError, type ApiTransport } from './stremioApi';
+import { callStremio, defaultTransport, LINK_CODE, StremioApiError, type ApiTransport } from './stremioApi';
 
 /**
  * Stremio account integration: import the user's addon collection.
  *
- * What it does: signs in with the user's e-mail and password, reads the account's installed
+ * Two ways to sign in: on the TV with e-mail and password, or on the phone by scanning a QR code
+ * (Stremio's own device-link flow: the TV never sees the password). Then LUMIO reads the account's installed
  * addons (`addonCollectionGet`), signs out again, and returns the addons after validating every
  * manifest and URL exactly like a manually added addon.
  *
@@ -16,6 +17,7 @@ import { callStremio, defaultTransport, StremioApiError, type ApiTransport } fro
  * implemented. See docs/STREMIO_INTEGRATION.md and docs/SECURITY.md.
  */
 
+/** `email` is unknown when the account was linked from a phone (QR code). */
 export type AccountStatus = { state: 'signed-out' } | { state: 'linked'; email: string };
 
 export interface ImportedAddon {
@@ -26,6 +28,7 @@ export interface ImportedAddon {
 }
 
 export interface ImportResult {
+  /** Empty when the account was linked from a phone. */
   email: string;
   addons: ImportedAddon[];
   /** Addons in the account that LUMIO cannot use (invalid, local-only or unsupported). */
@@ -64,6 +67,58 @@ export function parseAddonCollection(result: unknown): Omit<ImportResult, 'email
   return { addons, skipped };
 }
 
+/** Reads the account's addons with a session key, then revokes that session. */
+async function importWithAuthKey(transport: ApiTransport, authKey: string, email: string, signal?: AbortSignal): Promise<ImportResult> {
+  try {
+    const collection = await callStremio(transport, 'addonCollectionGet', { type: 'AddonCollectionGet', authKey, update: true }, signal);
+    return { email, ...parseAddonCollection(collection) };
+  } finally {
+    // Revoke the session right away; LUMIO keeps no account session on the device.
+    void callStremio(transport, 'logout', { type: 'Logout', authKey }).catch(() => undefined);
+  }
+}
+
+export interface LinkCode {
+  code: string;
+  /** Page to open on the phone (only https links on stremio.com are accepted). */
+  link: string;
+}
+
+function isStremioHttps(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && (u.hostname === 'stremio.com' || u.hostname.endsWith('.stremio.com') || u.hostname.endsWith('.strem.io'));
+  } catch {
+    return false;
+  }
+}
+
+/** Step 1 of "sign in from your phone": get a one-time code and the page that approves it. */
+export async function createLinkCode({ signal, transport = defaultTransport() }: { signal?: AbortSignal; transport?: ApiTransport } = {}): Promise<LinkCode> {
+  const r = await callStremio(transport, 'linkCreate', { type: 'Create' }, signal);
+  const code = isRecord(r) && typeof r.code === 'string' && LINK_CODE.test(r.code) ? r.code : null;
+  const link = isRecord(r) && typeof r.link === 'string' && isStremioHttps(r.link) ? r.link : null;
+  if (!code || !link) throw new StremioApiError('service', 'Stremio returned an unexpected link code');
+  return { code, link };
+}
+
+/**
+ * Step 2: one check of the code. Returns the imported addons once the user approved the code on
+ * the phone, or null while it is still waiting (any reply without a session key counts as
+ * waiting; the caller stops after its own time limit).
+ */
+export async function pollLinkCode(code: string, { signal, transport = defaultTransport() }: { signal?: AbortSignal; transport?: ApiTransport } = {}): Promise<ImportResult | null> {
+  let authKey: string | null = null;
+  try {
+    const r = await callStremio(transport, 'linkRead', { type: 'Read', code }, signal);
+    authKey = isRecord(r) && typeof r.authKey === 'string' && r.authKey ? r.authKey : null;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    return null;
+  }
+  return authKey ? importWithAuthKey(transport, authKey, '', signal) : null;
+}
+
 export async function importAddonCollection(
   credentials: { email: string; password: string },
   { signal, transport = defaultTransport() }: { signal?: AbortSignal; transport?: ApiTransport } = {},
@@ -73,11 +128,5 @@ export async function importAddonCollection(
   const login = await callStremio(transport, 'login', { type: 'Login', email, password: credentials.password, facebook: false }, signal);
   const authKey = isRecord(login) && typeof login.authKey === 'string' ? login.authKey : null;
   if (!authKey) throw new StremioApiError('service', 'Stremio did not return a session');
-  try {
-    const collection = await callStremio(transport, 'addonCollectionGet', { type: 'AddonCollectionGet', authKey, update: true }, signal);
-    return { email, ...parseAddonCollection(collection) };
-  } finally {
-    // Revoke the session right away; LUMIO keeps no account session on the device.
-    void callStremio(transport, 'logout', { type: 'Logout', authKey }).catch(() => undefined);
-  }
+  return importWithAuthKey(transport, authKey, email, signal);
 }
