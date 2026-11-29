@@ -46,7 +46,7 @@ function screenKey(route: Route): string {
     case 'details':
       return `details:${route.type}:${route.id}`;
     case 'player':
-      return `player:${route.id}:${route.videoId}:${route.source ?? ''}`;
+      return `player:${route.id}:${route.videoId}:${route.source ?? ''}:${route.fresh ? 'fresh' : ''}`;
     case 'discover':
       // The Movies/Series filter changes the address but keeps the screen (and focus) in place.
       return `discover:${route.genre ?? ''}:${route.mood ?? ''}`;
@@ -175,7 +175,7 @@ export function App() {
   let content;
   if (!booted) content = <Splash status={status} />;
   else if (route.name === 'onboarding' || !onboarded || !chosenLanguage) content = <Onboarding />;
-  else if (route.name === 'player') content = <PlayerScreen key={key} type={route.type} id={route.id} videoId={route.videoId} source={route.source} />;
+  else if (route.name === 'player') content = <PlayerScreen key={key} type={route.type} id={route.id} videoId={route.videoId} source={route.source} fresh={route.fresh} />;
   else
     content = (
       <div className="app">

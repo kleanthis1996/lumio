@@ -19,7 +19,7 @@ export type Route =
   | { name: 'library'; tab?: string }
   | { name: 'addons' }
   | { name: 'settings'; section?: string }
-  | { name: 'player'; type: string; id: string; videoId: string; source?: string };
+  | { name: 'player'; type: string; id: string; videoId: string; source?: string; fresh?: boolean };
 
 export function parsePath(path: string): Route {
   const [pathname, query = ''] = path.split('?');
@@ -58,7 +58,7 @@ export function parsePath(path: string): Route {
     case 'settings':
       return { name: 'settings', section: parts[1] };
     case 'play':
-      return parts[1] && parts[2] ? { name: 'player', type: parts[1], id: parts[2], videoId: parts[3] ?? parts[2], source: q.get('source') ?? undefined } : { name: 'home' };
+      return parts[1] && parts[2] ? { name: 'player', type: parts[1], id: parts[2], videoId: parts[3] ?? parts[2], source: q.get('source') ?? undefined, ...(q.get('fresh') === '1' ? { fresh: true } : {}) } : { name: 'home' };
     default:
       return { name: 'home' };
   }
@@ -84,6 +84,8 @@ export const paths = {
   settings: (section?: string) => (section ? `/settings/${enc(section)}` : '/settings'),
   player: (type: string, id: string, videoId?: string, source?: string) =>
     `/play/${enc(type)}/${enc(id)}${videoId && videoId !== id ? `/${enc(videoId)}` : ''}${source ? `?source=${enc(source)}` : ''}`,
+  /** "Start from beginning": position 0, and every remembered source choice for this title forgotten. */
+  playerFresh: (type: string, id: string, videoId?: string) => `/play/${enc(type)}/${enc(id)}${videoId && videoId !== id ? `/${enc(videoId)}` : ''}?fresh=1`,
 };
 
 interface RouterState {

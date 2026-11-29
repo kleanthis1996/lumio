@@ -124,6 +124,20 @@ export const libraryActions = {
   },
 
   /**
+   * "Start from beginning": the saved position of this video goes back to 0 and the language
+   * picked by hand for this title is forgotten. Watched marks, My List and Continue Watching stay.
+   */
+  startFresh(metaId: string, videoId: string) {
+    libraryStore.setState((s) => {
+      const progress = { ...s.progress };
+      if (progress[videoId]) progress[videoId] = { ...progress[videoId], position: 0, updatedAt: Date.now() };
+      const audioChoice = { ...s.audioChoice };
+      delete audioChoice[metaId];
+      return { progress, audioChoice };
+    });
+  },
+
+  /**
    * Record playback progress. When a video passes the watched threshold it is marked as
    * watched and, for series, Continue Watching advances to `nextVideo` (if any).
    */

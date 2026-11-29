@@ -32,6 +32,7 @@ export const en = {
   // Actions & list
   'action.play': 'Play',
   'action.resume': 'Resume',
+  'action.startOver': "Start from beginning",
   'action.continue': 'Continue',
   'action.moreInfo': 'More info',
   'list.add': 'My List',

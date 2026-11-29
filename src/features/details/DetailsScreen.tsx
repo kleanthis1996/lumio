@@ -230,6 +230,11 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
             >
               {playLabel(target, tr)}
             </Button>
+            {resumeProgress || target.verb === 'resume' ? (
+              <Button size="lg" icon="restart" navId={`details:start-over:${m.id}`} onClick={() => navigate(paths.playerFresh(m.type, m.id, target.videoId))}>
+                {t('action.startOver')}
+              </Button>
+            ) : null}
             <Button
               size="lg"
               icon={saved ? 'check' : 'plus'}

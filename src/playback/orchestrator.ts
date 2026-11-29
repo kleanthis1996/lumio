@@ -18,6 +18,8 @@ export interface FailureHistory {
   snapshot(): Record<string, FailureRecord>;
   recordFailure(candidateId: string): void;
   recordSuccess(candidateId: string): void;
+  /** Forgets what happened with these sources (a fresh start gives every one a new chance). */
+  forget?(candidateIds: string[]): void;
 }
 
 export class InMemoryFailureHistory implements FailureHistory {
@@ -31,6 +33,9 @@ export class InMemoryFailureHistory implements FailureHistory {
   }
   recordSuccess(id: string) {
     delete this.records[id];
+  }
+  forget(ids: string[]) {
+    for (const id of ids) delete this.records[id];
   }
 }
 
@@ -184,6 +189,7 @@ export class PlaybackOrchestrator {
 
     const addonErrors = results.filter((r) => r.error).map((r) => ({ addonName: r.addonName, message: r.error! }));
     const candidates = normalizeCandidates(results);
+    if (request.fresh) this.deps.history.forget?.(candidates.map((c) => c.id));
     this.set({ addonErrors, candidates: candidates.map((candidate) => ({ candidate, score: 0, breakdown: {}, eligibility: { eligible: true, reasons: [], uncertain: false } })) });
     const ranked = this.rerank();
 

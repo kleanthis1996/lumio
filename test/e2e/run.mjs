@@ -223,6 +223,18 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.equal(await debug('engineStatus'), 'idle');
   });
 
+  it('Start from beginning: on the title page next to Resume; plays from 0:00', async () => {
+    await goto('/details/movie/lumiodemo%3Airon-orchard', 900);
+    await page.waitForSelector('[data-nav-id="details:start-over:lumiodemo:iron-orchard"]', { timeout: 5000 });
+    assert.match(await page.textContent('[data-nav-id="details:play:lumiodemo:iron-orchard"]'), /Resume/);
+    await page.click('[data-nav-id="details:start-over:lumiodemo:iron-orchard"]');
+    await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
+    await page.waitForFunction(() => window.__lumioDebug.phase() === 'active', null, { timeout: 8000 });
+    assert.ok((await debug('position')) < 10, `starts at the beginning (${await debug('position')}s)`);
+    assert.match(await page.evaluate(() => location.hash), /fresh=1/);
+    await goto('/', 600);
+  });
+
   it('audio: English first, a hand-picked language is kept, preference changes apply live without restarting', async () => {
     const status = () => page.textContent('[data-testid="audio-status"]');
     await goto('/play/movie/lumiodemo%3Apaper-suns', 400);

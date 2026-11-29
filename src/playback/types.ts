@@ -191,6 +191,8 @@ export interface PlaybackRequest {
   previousBingeGroup?: string;
   /** Force a specific candidate (Advanced Sources). */
   forcedCandidateId?: string;
+  /** Start from beginning: fetch the sources again (no cache) and forget their past failures. */
+  fresh?: boolean;
 }
 
 export type SessionPhase = 'idle' | 'resolving' | 'attempting' | 'active' | 'recovering' | 'failed' | 'cancelled';

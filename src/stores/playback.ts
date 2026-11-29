@@ -45,6 +45,16 @@ const persistedHistory: FailureHistory = {
       return { records: Object.fromEntries(entries.sort((a, b) => b[1].lastAt - a[1].lastAt).slice(0, 300)) };
     });
   },
+  forget(ids) {
+    const records = { ...historyStore.getState().records };
+    let changed = false;
+    for (const id of ids) {
+      if (!records[id]) continue;
+      delete records[id];
+      changed = true;
+    }
+    if (changed) historyStore.setState({ records });
+  },
   recordSuccess(id) {
     if (!historyStore.getState().records[id]) return;
     historyStore.setState((s) => {
@@ -96,7 +106,7 @@ export function getPlayback() {
     orchestrator = new PlaybackOrchestrator({
       engine,
       history: persistedHistory,
-      fetchStreams: (req, signal) => fetchStreams(addonStore.getState().active, req.type, req.videoId, { signal }),
+      fetchStreams: (req, signal) => fetchStreams(addonStore.getState().active, req.type, req.videoId, req.fresh ? { signal, cacheTtlMs: 0 } : { signal }),
       preferences: () => {
         const p = preferencesStore.getState().playback;
         const prefs = preferencesStore.getState();

@@ -169,6 +169,15 @@ kept. Audio switches and style changes do not do this.
 - Player → Subtitles & audio → "Subtitles out of time? Try others" runs the search again, skipping
   files already tried. Advanced adds Earlier / Later (0.5 s steps) for the current film.
 
+## Start from beginning
+
+Shown next to Resume on a title page, in the Continue Watching menu and in the player bar. It opens
+`/play/…?fresh=1`, which plays from 0:00 and forgets every source choice remembered for the title:
+the source family kept between episodes (binge group), a source picked in Sources, the 60 s stream
+cache (sources are fetched again) and past failures of this title's sources (other titles keep
+theirs). The saved position goes to 0 and a language picked by hand for this title is forgotten;
+the preferred audio/subtitle languages, watched marks and My List are unchanged.
+
 ## Player UI (`features/playback/PlayerScreen.tsx`)
 Play/pause, ±10 s, seek bar (D-pad Left/Right), volume and mute, subtitles menu, Advanced Sources, next episode with an "Up next" countdown, fullscreen, auto-hiding controls, loading/buffering/error states. TV conventions: with controls hidden, Left/Right seek directly and any other key reveals the controls; Space / media keys play-pause; Back exits.
 

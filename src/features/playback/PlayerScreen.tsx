@@ -59,7 +59,7 @@ function BackToExit() {
   return null;
 }
 
-export function PlayerScreen({ type, id, videoId, source }: { type: string; id: string; videoId: string; source?: string }) {
+export function PlayerScreen({ type, id, videoId, source, fresh }: { type: string; id: string; videoId: string; source?: string; fresh?: boolean }) {
   const { t } = useT();
   const meta = useMeta(type, id);
   const noSources = useActiveAddons().length === 0;
@@ -83,10 +83,10 @@ export function PlayerScreen({ type, id, videoId, source }: { type: string; id: 
       </div>
     );
   }
-  return <Player key={`${id}|${videoId}|${source ?? ''}`} meta={meta.data} requestedVideoId={videoId} forcedSource={source} />;
+  return <Player key={`${id}|${videoId}|${source ?? ''}|${fresh ? 'fresh' : ''}`} meta={meta.data} requestedVideoId={videoId} forcedSource={fresh ? undefined : source} fresh={fresh} />;
 }
 
-function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; requestedVideoId: string; forcedSource?: string }) {
+function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDetail; requestedVideoId: string; forcedSource?: string; fresh?: boolean }) {
   const tr = useT();
   const { t } = tr;
   const { engine, orchestrator } = getPlayback();
@@ -109,13 +109,25 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
     const isSeries = meta.videos.length > 0 && meta.type !== 'movie';
     if (isSeries && requestedVideoId === meta.id) {
       const target = resolvePlayTarget(meta, lib.continueWatching.find((c) => c.metaId === meta.id), lib.progress, lib.watched);
+      if (fresh) {
+        bingeGroups.delete(meta.id);
+        libraryActions.startFresh(meta.id, target.video?.id ?? meta.id);
+        return { video: target.video, startAt: 0 };
+      }
       return { video: target.video, startAt: target.resumeAt };
     }
     const v: Video | null = isSeries ? meta.videos.find((x) => x.id === requestedVideoId) ?? null : null;
+    if (fresh) {
+      // Start from beginning: forget the position, the source kept for this title and the
+      // language picked by hand, before anything is chosen.
+      bingeGroups.delete(meta.id);
+      libraryActions.startFresh(meta.id, v?.id ?? meta.id);
+      return { video: v, startAt: 0 };
+    }
     const p = lib.progress[v?.id ?? meta.id];
     const resume = p && p.position > 30 && p.position / p.duration < 0.92 ? p.position : 0;
     return { video: v, startAt: resume };
-  }, [meta, requestedVideoId]);
+  }, [meta, requestedVideoId, fresh]);
   const next = useMemo(() => nextEpisode(meta, video), [meta, video]);
   const videoId = video?.id ?? meta.id;
 
@@ -124,7 +136,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
     setNowPlaying({ meta, video, nextVideo: next });
     engine.attach(surface.current);
     void orchestrator
-      .start({ type: meta.type, metaId: meta.id, videoId, startPosition: startAt, previousBingeGroup: bingeGroups.get(meta.id), forcedCandidateId: forcedSource })
+      .start({ type: meta.type, metaId: meta.id, videoId, startPosition: startAt, previousBingeGroup: bingeGroups.get(meta.id), forcedCandidateId: forcedSource, fresh })
       .then((s) => {
         if (s.phase === 'active') {
           if (s.current?.candidate.bingeGroup) bingeGroups.set(meta.id, s.current.candidate.bingeGroup);
@@ -138,7 +150,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
       engine.attach(null);
       setNowPlaying(null);
     };
-  }, [engine, orchestrator, meta, video, next, videoId, startAt, forcedSource]);
+  }, [engine, orchestrator, meta, video, next, videoId, startAt, forcedSource, fresh]);
 
   // After an automatic recovery the new source is ready but paused: resume playback.
   const recovering = session.phase === 'recovering';
@@ -620,6 +632,9 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
               <span className="player__spacer" />
               <Button icon="subtitles" navId="player:tracks" pressed={!!subtitle} onClick={() => setPanel('tracks')}>
                 {t('player.subtitlesAudio')}
+              </Button>
+              <Button icon="restart" navId="player:start-over" onClick={() => navigate(paths.playerFresh(meta.type, meta.id, videoId), { replace: true })}>
+                {t('action.startOver')}
               </Button>
               {next ? (
                 <Button icon="next" navId="player:next" onClick={playNext}>

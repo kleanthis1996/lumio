@@ -28,6 +28,7 @@ export const el: Record<MessageKey, string> = {
 
   'action.play': 'Αναπαραγωγή',
   'action.resume': 'Συνέχεια',
+  'action.startOver': "Από την αρχή",
   'action.continue': 'Συνέχεια',
   'action.moreInfo': 'Περισσότερα',
   'list.add': 'Η λίστα μου',

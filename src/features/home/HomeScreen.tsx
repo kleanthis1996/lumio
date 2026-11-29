@@ -169,6 +169,9 @@ function useContinueMenu(navPrefix: string) {
         <Button variant="primary" icon="play" autoFocus navId="continue-menu:resume" onClick={() => (setMenuFor(null), navigate(paths.player(menuFor.type, menuFor.metaId, menuFor.videoId)))}>
           {t('continue.menu.resume')}
         </Button>
+        <Button icon="restart" navId="continue-menu:start-over" onClick={() => (setMenuFor(null), navigate(paths.playerFresh(menuFor.type, menuFor.metaId, menuFor.videoId)))}>
+          {t('action.startOver')}
+        </Button>
         <Button icon="info" navId="continue-menu:details" onClick={() => (setMenuFor(null), navigate(paths.details(menuFor.type, menuFor.metaId)))}>
           {t('action.moreInfo')}
         </Button>
