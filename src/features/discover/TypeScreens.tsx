@@ -29,7 +29,7 @@ function SeriesInProgress() {
             episode={c.episode}
             image={c.thumbnail ?? c.background}
             progress={progressFraction(progress[c.videoId])}
-            onSelect={() => navigate(paths.player(c.type, c.metaId, c.videoId))}
+            onSelect={() => navigate(paths.details(c.type, c.metaId))}
           />
         ))}
       </Row>

@@ -218,14 +218,12 @@ function HeroContinue() {
         data-nav=""
         data-nav-id={`hero-continue:${latest.metaId}`}
         data-long-press=""
-        onClick={() => navigate(paths.player(latest.type, latest.metaId, latest.videoId))}
+        // Opens the title page (Resume, Start from beginning, episodes), never plays straight away.
+        onClick={() => navigate(paths.details(latest.type, latest.metaId))}
         aria-label={`${t('home.continue.label')}: ${latest.name}${meta ? `, ${meta}` : ''}. ${t('continue.longPressHint')}`}
       >
         <span className="hero-continue__thumb">
           <Artwork src={latest.thumbnail ?? latest.background ?? latest.poster} alt="" shape="landscape" />
-          <span className="hero-continue__play" aria-hidden="true">
-            <Icon name="play" size="1.4rem" />
-          </span>
           <ProgressBar value={progressFraction(progress[latest.videoId])} className="hero-continue__progress" />
         </span>
         <span className="hero-continue__text">
@@ -268,7 +266,7 @@ export function ContinueWatchingRow({ editable = false }: { editable?: boolean }
             onLongPress={editable ? undefined : () => open(c)}
             onSelect={() => {
               if (editable) remove(c);
-              else navigate(paths.player(c.type, c.metaId, c.videoId));
+              else navigate(paths.details(c.type, c.metaId));
             }}
           />
         ))}

@@ -348,6 +348,19 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.match(await page.evaluate(() => location.hash), /mood=/);
   });
 
+  it('Continue on Home: OK opens the title page (Resume / Start from beginning), it does not play', async () => {
+    await goto('/', 1200);
+    await page.focus('[data-nav-id^="hero:play:"]');
+    await press('ArrowDown');
+    const id = await focusedId();
+    assert.ok(id?.startsWith('hero-continue:'), `Down from Play reaches Continue (${id})`);
+    await press('Enter');
+    await page.waitForSelector('.screen--details', { timeout: 5000 });
+    assert.match(await page.evaluate(() => location.hash), /^#\/details\//);
+    assert.equal(await page.locator('.player').count(), 0, 'nothing plays');
+    await goto('/', 800);
+  });
+
   it('Continue on Home: long press OK opens a menu; remove keeps My List and progress', async () => {
     await goto('/', 1200);
     await page.focus('[data-nav-id^="hero:play:"]');
