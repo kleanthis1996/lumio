@@ -1,35 +1,57 @@
 import { useId } from 'react';
+import { BRAND_COLORS as C, CENTERLINE_PATH, FLARE, SHEEN_PATH, SYMBOL_PATH } from './geometry';
+
+export type MarkVariant = 'color' | 'white' | 'mono';
 
 /**
- * LUMIO logo system — the luminous arc.
- * A single rising arc (light over the horizon) with a point of light at its centre.
- * Variants: `mark` (symbol only), `full` (symbol + wordmark). `animated` draws the arc in.
+ * LUMIO symbol. `color` = violet→electric gradient with sheen and warm flare;
+ * `white` / `mono` = the flat shape in one colour (white, or currentColor).
+ * `animated` reveals the symbol along its centre line (CSS, one mask stroke).
  */
-export function LumioMark({ size = '3rem', animated = false }: { size?: string; animated?: boolean }) {
+export function LumioMark({ size = '3rem', animated = false, variant = 'color' }: { size?: string; animated?: boolean; variant?: MarkVariant }) {
   const id = useId().replace(/:/g, '');
+  const fill = variant === 'white' ? '#fff' : variant === 'mono' ? 'currentColor' : `url(#body-${id})`;
   return (
-    <svg className={`lumio-mark ${animated ? 'is-animated' : ''}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+    <svg className={`lumio-mark lumio-mark--${variant} ${animated ? 'is-animated' : ''}`} width={size} height={size} viewBox="0 0 106 106" aria-hidden="true">
       <defs>
-        <linearGradient id={`arc-${id}`} x1="8" y1="0" x2="56" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="var(--lumio-blue)" />
-          <stop offset="1" stopColor="var(--lumio-ice)" />
-        </linearGradient>
-        <radialGradient id={`halo-${id}`} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="var(--lumio-ice)" stopOpacity="0.55" />
-          <stop offset="1" stopColor="var(--lumio-blue)" stopOpacity="0" />
-        </radialGradient>
+        {variant === 'color' ? (
+          <>
+            <linearGradient id={`body-${id}`} x1="20" y1="8" x2="94" y2="92" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stopColor={C.violetLight} />
+              <stop offset="0.5" stopColor={C.electric} />
+              <stop offset="1" stopColor={C.violetDeep} />
+            </linearGradient>
+            <linearGradient id={`sheen-${id}`} x1="47" y1="6" x2="94" y2="85" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stopColor="#fff" stopOpacity="0.55" />
+              <stop offset="0.6" stopColor="#d9c8ff" stopOpacity="0.25" />
+              <stop offset="1" stopColor="#fff" stopOpacity="0.7" />
+            </linearGradient>
+            <radialGradient id={`flare-${id}`} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform={`translate(${FLARE.x} ${FLARE.y}) scale(${FLARE.r})`}>
+              <stop offset="0" stopColor={C.warmCore} />
+              <stop offset="0.25" stopColor="#ffc98a" stopOpacity="0.9" />
+              <stop offset="1" stopColor="#ff8a3d" stopOpacity="0" />
+            </radialGradient>
+          </>
+        ) : null}
+        {animated ? (
+          <mask id={`reveal-${id}`} maskUnits="userSpaceOnUse">
+            <path className="lumio-mark__reveal" d={CENTERLINE_PATH} pathLength={100} fill="none" stroke="#fff" strokeWidth="32" strokeLinecap="round" />
+          </mask>
+        ) : null}
       </defs>
-      <circle className="lumio-mark__halo" cx="32" cy="42" r="14" fill={`url(#halo-${id})`} />
-      <path className="lumio-mark__arc" d="M10 42a22 22 0 0 1 44 0" fill="none" stroke={`url(#arc-${id})`} strokeWidth="5.5" strokeLinecap="round" pathLength={100} />
-      <circle className="lumio-mark__dot" cx="32" cy="42" r="4.2" fill="var(--lumio-ice)" />
+      <g mask={animated ? `url(#reveal-${id})` : undefined}>
+        <path d={SYMBOL_PATH} fill={fill} />
+        {variant === 'color' ? <path d={SHEEN_PATH} fill={`url(#sheen-${id})`} /> : null}
+      </g>
+      {variant === 'color' ? <circle className="lumio-mark__flare" cx={FLARE.x} cy={FLARE.y} r={FLARE.r} fill={`url(#flare-${id})`} /> : null}
     </svg>
   );
 }
 
-export function LumioLogo({ size = '2.25rem', animated = false, showWordmark = true }: { size?: string; animated?: boolean; showWordmark?: boolean }) {
+export function LumioLogo({ size = '2.25rem', animated = false, showWordmark = true, variant = 'color' }: { size?: string; animated?: boolean; showWordmark?: boolean; variant?: MarkVariant }) {
   return (
     <span className="lumio-logo" style={{ fontSize: size }} role="img" aria-label="LUMIO">
-      <LumioMark size="1.6em" animated={animated} />
+      <LumioMark size="1.6em" animated={animated} variant={variant} />
       {showWordmark ? <span className="lumio-logo__word" aria-hidden="true">LUMIO</span> : null}
     </span>
   );

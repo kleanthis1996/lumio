@@ -1,22 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- LUMIO banner (320x180): midnight background with the luminous arc. Original artwork. -->
+<!-- LUMIO TV banner (320x180): the curved-L symbol and the LUMIO wordmark. Original artwork; geometry from src/brand/geometry.ts. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="320dp"
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
-    <path android:fillColor="#080D1B" android:pathData="M0,0h320v180h-320z" />
-    <path
-        android:pathData="M110,118 A50,50 0 0 1 210,118"
-        android:strokeColor="#5B9CFF"
-        android:strokeWidth="10"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M128,118 A32,32 0 0 1 192,118"
-        android:strokeColor="#B9D7FF"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path android:fillColor="#F5F7FC" android:pathData="M154,112a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z" />
+    <path android:fillColor="#FF07071A" android:pathData="M0,0h320v180h-320z" />
+    <group android:translateX="40" android:translateY="38" android:scaleX="1.05" android:scaleY="1.05">
+        <path android:fillColor="#FF6F5BFF" android:pathData="M47,6C31,13 21,25 21,43L21,79C21,89.5 28,96 38,96L60,96C74,96 84.5,92.5 94,85C80,87.5 66,85.5 56,78.5C50,74 47.5,67 47.5,59Z" />
+        <path android:fillColor="#FFFFC98A" android:pathData="M90,85.2a3,3 0 1,0 6,0a3,3 0 1,0 -6,0z" />
+    </group>
+    <path android:pathData="M160,77V103H176" android:strokeColor="#F4F5FB" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M188,77V95A8,8 0 0,0 204,95V77" android:strokeColor="#F4F5FB" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M216,103V77L227,95L238,77V103" android:strokeColor="#F4F5FB" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M250,77V103" android:strokeColor="#F4F5FB" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M260,90a11,13 0 1,0 22,0a11,13 0 1,0 -22,0" android:strokeColor="#F4F5FB" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
 </vector>

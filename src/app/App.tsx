@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Toasts } from '../components/feedback/Feedback';
+import { PageLoader, Toasts } from '../components/feedback/Feedback';
 import { DetailsScreen } from '../features/details/DetailsScreen';
 import { DiscoverHub } from '../features/discover/DiscoverHub';
 import { MoviesScreen, SeriesScreen } from '../features/discover/TypeScreens';
@@ -17,6 +17,8 @@ import { i18nStore, t, useT } from '../i18n';
 import { disposePlayback } from '../stores/playback';
 import { navigate, paths, routerStore, type Route } from './router';
 import { perfActions, perfStore } from '../stores/performance';
+import { chooseIntro, StartupIntro, type IntroMode } from '../brand/StartupIntro';
+import { preferencesStore } from '../stores/preferences';
 
 /*
  * Code splitting: screens that are not needed to reach and play content load on first use
@@ -82,8 +84,6 @@ function renderScreen(route: Route) {
   }
 }
 
-/** The brand intro plays in full only on the very first launch; later starts never wait for it. */
-const FIRST_LAUNCH_SPLASH_MS = 1100;
 /** Never let a slow web-font download hold back the first screen. */
 const FONT_WAIT_MS = 600;
 
@@ -92,16 +92,12 @@ function useBoot() {
   const [status, setStatus] = useState(() => t('splash.starting'));
   useEffect(() => {
     if (booted) return;
-    const started = performance.now();
     let cancelled = false;
     (async () => {
       setStatus(t('splash.loading'));
       // Re-validate installed manifests in the background; never block start-up on the network.
       void addonActions.refreshAll();
       await Promise.race([document.fonts?.ready.catch(() => undefined), new Promise((r) => setTimeout(r, FONT_WAIT_MS))]);
-      const minimum = sessionStore.getState().onboardingComplete ? 0 : FIRST_LAUNCH_SPLASH_MS;
-      const wait = Math.max(0, minimum - (performance.now() - started));
-      if (wait) await new Promise((r) => setTimeout(r, wait));
       if (!cancelled) sessionActions.markBooted();
     })();
     return () => {
@@ -111,8 +107,23 @@ function useBoot() {
   return { booted, status };
 }
 
+/**
+ * Which intro to play, decided once per app start:
+ *  - very first launch: the full intro (≈3.6 s);
+ *  - later launches: the user's setting (short ≈1.2 s by default, full, or off);
+ *  - reduced motion: none.
+ * The intro overlays the app while it loads; any key skips it.
+ */
+function initialIntro(): IntroMode | null {
+  const a = preferencesStore.getState().appearance;
+  return chooseIntro({ reduceMotion: a.reduceMotion, firstLaunch: !sessionStore.getState().onboardingComplete, setting: a.startupAnimation });
+}
+
 export function App() {
   const { booted, status } = useBoot();
+  const [intro, setIntro] = useState<IntroMode | null>(initialIntro);
+  const [introSound] = useState(() => preferencesStore.getState().appearance.startupSound);
+  const lite = perfStore.use((s) => s.tier === 'low');
   const { locale } = useT();
   const chosenLanguage = i18nStore.use((s) => s.chosen);
   const route = routerStore.use((s) => s.route);
@@ -164,7 +175,7 @@ export function App() {
       <div className="app">
         <TopNav />
         <div className="app__content" key={key}>
-          <Suspense fallback={<div className="screen-loading" aria-busy="true" />}>{renderScreen(route)}</Suspense>
+          <Suspense fallback={<PageLoader />}>{renderScreen(route)}</Suspense>
         </div>
       </div>
     );
@@ -173,6 +184,7 @@ export function App() {
     <>
       <TvStage>
         {content}
+        {intro ? <StartupIntro mode={intro} sound={introSound} lite={lite} onDone={() => setIntro(null)} /> : null}
         <Toasts />
       </TvStage>
       {__DEV__ || booted ? <RemoteOverlay /> : null}

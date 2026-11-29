@@ -29,6 +29,15 @@ class LumioBridge(
     private val profile: DeviceProfile,
 ) : PlayerListener {
 
+    /** Voice input host (MainActivity: microphone permission + system recogniser). */
+    interface VoiceHost {
+        fun speechAvailable(): Boolean
+        fun startSpeech(language: String)
+        fun stopSpeech()
+    }
+
+    var voice: VoiceHost? = null
+
     /** Set by MainActivity: true only while the top frame is the bundled app origin. */
     @Volatile
     var trusted: Boolean = false
@@ -108,6 +117,29 @@ class LumioBridge(
     }
 
     /** Optional in protocol v1: frame statistics since start, pulled by Diagnostics. */
+    /**
+     * Optional in protocol v1: voice input for LUMIO AI via the system speech recogniser.
+     * Results arrive as app events {"type":"speech","state","text"?,"error"?}.
+     */
+    @JavascriptInterface
+    fun speechAvailable(): Boolean = trusted && (voice?.speechAvailable() ?: false)
+
+    @JavascriptInterface
+    fun startSpeech(language: String) {
+        val lang = language.takeIf { Regex("^[a-z]{2}(-[A-Z]{2})?$").matches(it) } ?: "en-US"
+        onMain { voice?.startSpeech(lang) }
+    }
+
+    @JavascriptInterface
+    fun stopSpeech() = onMain { voice?.stopSpeech() }
+
+    fun emitSpeech(state: String, text: String?, error: String?) {
+        val e = JSONObject().put("type", "speech").put("state", state)
+        if (text != null) e.put("text", text)
+        if (error != null) e.put("error", error)
+        emitAppEvent(e)
+    }
+
     @JavascriptInterface
     fun getFrameStats(): String = if (trusted) JSONObject().put("frames", frames).put("janky", jankyFrames).toString() else "{}"
 

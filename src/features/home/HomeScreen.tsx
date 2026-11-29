@@ -2,75 +2,26 @@ import { useMemo, useRef, useState } from 'react';
 import { navigate, paths } from '../../app/router';
 import { Screen } from '../../app/AppShell';
 import { Button } from '../../components/buttons/Button';
-import { LandscapeCard, PosterCard } from '../../components/cards/Cards';
+import { Artwork, LandscapeCard, PosterCard, useLongPress } from '../../components/cards/Cards';
+import { ProgressBar } from '../../components/feedback/Feedback';
 import { Row } from '../../components/carousels/Row';
 import { Modal } from '../../components/overlays/Modal';
 import { EmptyState, ErrorState } from '../../components/feedback/Feedback';
 import { Icon } from '../../components/icons';
-import { genreOptions, isBrowsable, listCatalogs } from '../../integrations/stremio/catalogs/catalogs';
-import type { AddonDescriptor, CatalogExtraArgs, CatalogRef, MetaPreview } from '../../integrations/stremio/types';
-import { useActiveAddons, useCatalogRow, useMergedCatalogs } from '../../hooks/useCatalog';
+import type { CatalogRef, MetaPreview } from '../../integrations/stremio/types';
+import { planRows, type RowPlan } from './homePlan';
+import { useActiveAddons, useCatalogRow } from '../../hooks/useCatalog';
 import { libraryActions, libraryStore, progressFraction } from '../../stores/library';
 import { toast } from '../../stores/ui';
-import { genreLabel, useT, type MessageKey, type Translator } from '../../i18n';
-import { catalogTitle } from '../../i18n/content';
+import { genreLabel, useT } from '../../i18n';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { perfStore, selectBudget, useArtWidth } from '../../stores/performance';
 import { sizedImageUrl } from '../../performance/images';
 import { useNearScreen } from '../../hooks/useNearScreen';
 import { focusManager } from '../../navigation/focusManager';
 import { routerStore } from '../../app/router';
-
-const GENRE_ROWS: { title: MessageKey; genres: string[] }[] = [
-  { title: 'home.row.actionAdventure', genres: ['Action', 'Adventure'] },
-  { title: 'genre.drama', genres: ['Drama'] },
-  { title: 'genre.comedy', genres: ['Comedy'] },
-  { title: 'genre.animation', genres: ['Animation'] },
-];
-
-const MAX_CATALOG_ROWS = 6;
-
-type RowPlan =
-  | { kind: 'catalog'; id: string; title: string; ref: CatalogRef }
-  | { kind: 'merged'; id: string; title: string; subtitle?: string; sources: { ref: CatalogRef; extra: CatalogExtraArgs }[]; exclude?: Set<string> };
-
-function genreSources(addons: AddonDescriptor[], genres: string[]) {
-  const sources: { ref: CatalogRef; extra: CatalogExtraArgs }[] = [];
-  const usedTypes = new Set<string>();
-  for (const ref of listCatalogs(addons, { browsable: true })) {
-    if (usedTypes.has(ref.catalog.type)) continue;
-    const options = genreOptions(ref.catalog);
-    const matches = genres.filter((g) => options.includes(g));
-    if (matches.length === 0) continue;
-    usedTypes.add(ref.catalog.type);
-    for (const genre of matches) sources.push({ ref, extra: { genre } });
-  }
-  return sources;
-}
-
-function planRows(addons: AddonDescriptor[], topGenre: string | null, savedIds: Set<string>, tr: Translator): RowPlan[] {
-  const catalogs = listCatalogs(addons, { browsable: true }).filter((r) => r.catalog.extra.every((e) => !e.isRequired) && isBrowsable(r.catalog));
-  const plan: RowPlan[] = catalogs.slice(0, MAX_CATALOG_ROWS).map((ref) => ({ kind: 'catalog', id: `cat:${ref.key}`, title: catalogTitle(ref, tr), ref }));
-
-  if (topGenre) {
-    const sources = genreSources(addons, [topGenre]);
-    if (sources.length) {
-      plan.splice(Math.min(2, plan.length), 0, {
-        kind: 'merged',
-        id: `rec:${topGenre}`,
-        title: tr.t('home.row.recommended'),
-        subtitle: tr.t('home.row.recommendedBecause', { genre: genreLabel(topGenre, tr) }),
-        sources,
-        exclude: savedIds,
-      });
-    }
-  }
-  for (const g of GENRE_ROWS) {
-    const sources = genreSources(addons, g.genres);
-    if (sources.length) plan.push({ kind: 'merged', id: `genre:${g.title}`, title: tr.t(g.title), sources });
-  }
-  return plan;
-}
+import { availableMoods } from '../discover/moods';
+import { TrailerStage } from '../trailers/TrailerStage';
 
 function useFeatured(ref: CatalogRef | null) {
   // The hero is the first thing on screen: its catalog request goes first.
@@ -93,7 +44,7 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
   }
   if (!item) return <div className="hero hero--loading skeleton" aria-hidden="true" />;
   return (
-    <section className="hero" aria-label={`Featured: ${item.name}`}>
+    <section className="hero" aria-label={`Featured: ${item.name}`} data-meta-type={item.type} data-meta-id={item.id} data-trailer-hero="">
       {item.background ? <img className="hero__art" src={sizedImageUrl(item.background, backdropPx, 'backdrop')} alt="" fetchPriority="high" decoding="async" referrerPolicy="no-referrer" /> : null}
       <div className="hero__shade" />
       <div className="hero__content" data-nav-top="">
@@ -130,6 +81,7 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
           </Button>
         </div>
       </div>
+      <HeroContinue />
     </section>
   );
 }
@@ -179,7 +131,7 @@ function useDeferredRow(rowId: string, index: number) {
   return { ref, near };
 }
 
-function CatalogRow({ plan, index }: { plan: Extract<RowPlan, { kind: 'catalog' }>; index: number }) {
+function CatalogRow({ plan, index }: { plan: RowPlan; index: number }) {
   const { ref, near } = useDeferredRow(plan.id, index);
   const { data, status, error, refetch } = useCatalogRow(plan.ref, {}, { enabled: near, priority: -index });
   const rowStatus = status === 'success' ? (data && data.length ? 'success' : 'empty') : status === 'error' ? 'error' : 'loading';
@@ -190,37 +142,100 @@ function CatalogRow({ plan, index }: { plan: Extract<RowPlan, { kind: 'catalog' 
   );
 }
 
-function MergedRow({ plan, index }: { plan: Extract<RowPlan, { kind: 'merged' }>; index: number }) {
-  const { ref, near } = useDeferredRow(plan.id, index);
-  const { data, status, error, refetch } = useMergedCatalogs(plan.sources, 24, { enabled: near, priority: -index });
-  const items = useMemo(() => (data ?? []).filter((m) => !plan.exclude?.has(m.id)), [data, plan.exclude]);
-  const rowStatus = status === 'success' ? (items.length ? 'success' : 'empty') : status === 'error' ? 'error' : 'loading';
-  return (
-    <Row sectionRef={ref} rowId={plan.id} title={plan.title} subtitle={plan.subtitle} status={rowStatus} error={error} onRetry={refetch}>
-      <PosterItems rowId={plan.id} items={items} />
-    </Row>
-  );
-}
 
-export function ContinueWatchingRow({ editable = false }: { editable?: boolean }) {
+type ContinueEntry = ReturnType<typeof libraryStore.getState>['continueWatching'][number];
+
+/** Long-press menu for a Continue Watching title. Remove only takes it off Continue Watching. */
+function useContinueMenu(navPrefix: string) {
   const { t } = useT();
   const entries = libraryStore.use((s) => s.continueWatching);
-  const progress = libraryStore.use((s) => s.progress);
-  const [menuFor, setMenuFor] = useState<(typeof entries)[number] | null>(null);
-  if (entries.length === 0) return null;
+  const [menuFor, setMenuFor] = useState<ContinueEntry | null>(null);
 
-  // Removing only takes the title off this row: My List, progress and watched state stay.
-  const remove = (c: (typeof entries)[number]) => {
+  const remove = (c: ContinueEntry) => {
     const i = entries.findIndex((e) => e.metaId === c.metaId);
     const next = entries[i + 1] ?? entries[i - 1];
     setMenuFor(null);
     libraryActions.removeFromContinue(c.metaId);
     toast(t('continue.removed', { title: c.name }), 'success');
     setTimeout(() => {
-      if (!(next && focusManager.focusById(`continue:${next.metaId}`))) focusManager.ensureFocus();
+      if (!(next && focusManager.focusById(`${navPrefix}:${next.metaId}`))) focusManager.ensureFocus();
     }, 80);
   };
 
+  const menu = menuFor ? (
+    <Modal title={menuFor.name} onClose={() => setMenuFor(null)}>
+      <div className="context-menu">
+        <Button variant="primary" icon="play" autoFocus navId="continue-menu:resume" onClick={() => (setMenuFor(null), navigate(paths.player(menuFor.type, menuFor.metaId, menuFor.videoId)))}>
+          {t('continue.menu.resume')}
+        </Button>
+        <Button icon="info" navId="continue-menu:details" onClick={() => (setMenuFor(null), navigate(paths.details(menuFor.type, menuFor.metaId)))}>
+          {t('action.moreInfo')}
+        </Button>
+        <Button icon="trash" navId="continue-menu:remove" onClick={() => remove(menuFor)}>
+          {t('continue.menu.remove')}
+        </Button>
+        <Button navId="continue-menu:cancel" onClick={() => setMenuFor(null)}>
+          {t('common.cancel')}
+        </Button>
+      </div>
+    </Modal>
+  ) : null;
+  return { entries, remove, open: setMenuFor, menu };
+}
+
+/**
+ * The most recent Continue Watching title, as one compact card inside the hero.
+ * OK resumes; holding OK opens the menu; "All" opens the full list in My List.
+ */
+function HeroContinue() {
+  const tr = useT();
+  const { t } = tr;
+  const progress = libraryStore.use((s) => s.progress);
+  const { entries, open, menu } = useContinueMenu('hero-continue');
+  const latest = entries[0];
+  const ref = useLongPress(latest ? () => open(latest) : undefined);
+  if (!latest) return menu;
+  const ep = latest.season != null && latest.episode != null ? t('episode.short', { season: latest.season, episode: latest.episode }) : '';
+  return (
+    <div className="hero-continue" data-nav-row="hero-continue">
+      <button
+        ref={ref}
+        type="button"
+        className="hero-continue__card"
+        data-nav=""
+        data-nav-id={`hero-continue:${latest.metaId}`}
+        data-long-press=""
+        onClick={() => navigate(paths.player(latest.type, latest.metaId, latest.videoId))}
+        aria-label={`${t('home.continue.label')}: ${latest.name}${ep ? ` ${ep}` : ''}. ${t('continue.longPressHint')}`}
+      >
+        <span className="hero-continue__thumb">
+          <Artwork src={latest.thumbnail ?? latest.background ?? latest.poster} alt="" shape="landscape" />
+          <ProgressBar value={progressFraction(progress[latest.videoId])} className="hero-continue__progress" />
+        </span>
+        <span className="hero-continue__text">
+          <span className="hero-continue__eyebrow">
+            <Icon name="play" size="0.9em" /> {t('home.continue.label')}
+          </span>
+          <span className="hero-continue__title">{latest.name}</span>
+          {ep ? <span className="hero-continue__meta">{ep}</span> : null}
+        </span>
+      </button>
+      {entries.length > 1 ? (
+        <button type="button" className="hero-continue__all" data-nav="" data-nav-id="hero-continue:all" onClick={() => navigate(paths.library('continue'))}>
+          {t('home.continue.all', { count: entries.length })}
+        </button>
+      ) : null}
+      {menu}
+    </div>
+  );
+}
+
+/** Full Continue Watching row (used in My List). */
+export function ContinueWatchingRow({ editable = false }: { editable?: boolean }) {
+  const { t } = useT();
+  const progress = libraryStore.use((s) => s.progress);
+  const { entries, remove, open, menu } = useContinueMenu('continue');
+  if (entries.length === 0) return null;
   return (
     <>
       <Row rowId="continue" title={t('home.row.continue')} subtitle={editable ? undefined : t('continue.longPressHint')} shape="landscape" status="success">
@@ -235,7 +250,7 @@ export function ContinueWatchingRow({ editable = false }: { editable?: boolean }
             image={c.thumbnail ?? c.background ?? c.poster}
             progress={progressFraction(progress[c.videoId])}
             removable={editable}
-            onLongPress={editable ? undefined : () => setMenuFor(c)}
+            onLongPress={editable ? undefined : () => open(c)}
             onSelect={() => {
               if (editable) remove(c);
               else navigate(paths.player(c.type, c.metaId, c.videoId));
@@ -243,59 +258,44 @@ export function ContinueWatchingRow({ editable = false }: { editable?: boolean }
           />
         ))}
       </Row>
-      {menuFor ? (
-        <Modal title={menuFor.name} onClose={() => setMenuFor(null)}>
-          <div className="context-menu">
-            <Button variant="primary" icon="play" autoFocus navId="continue-menu:resume" onClick={() => (setMenuFor(null), navigate(paths.player(menuFor.type, menuFor.metaId, menuFor.videoId)))}>
-              {t('continue.menu.resume')}
-            </Button>
-            <Button icon="info" navId="continue-menu:details" onClick={() => (setMenuFor(null), navigate(paths.details(menuFor.type, menuFor.metaId)))}>
-              {t('action.moreInfo')}
-            </Button>
-            <Button icon="trash" navId="continue-menu:remove" onClick={() => remove(menuFor)}>
-              {t('continue.menu.remove')}
-            </Button>
-            <Button navId="continue-menu:cancel" onClick={() => setMenuFor(null)}>
-              {t('common.cancel')}
-            </Button>
-          </div>
-        </Modal>
-      ) : null}
+      {menu}
     </>
   );
 }
 
-function MyFavoritesRow() {
+/** Main categories: the Discover moods the installed catalogs can serve. */
+function CategoriesRow() {
   const { t } = useT();
-  const list = libraryStore.use((s) => s.list);
-  if (list.length === 0) return null;
+  const addons = useActiveAddons();
+  const moods = useMemo(() => availableMoods(addons, ['movie', 'series']), [addons]);
+  if (moods.length === 0) return null;
   return (
-    <Row rowId="favorites" title={t('home.row.favorites')} status="success" trailing={<span className="row__count">{list.length}</span>}>
-      {list.map((i) => (
-        <PosterCard key={i.id} meta={i} navId={`favorites:${i.id}`} saved onSelect={() => navigate(paths.details(i.type, i.id))} />
-      ))}
-    </Row>
+    <section className="row row--categories" data-nav-row-section="" aria-label={t('home.row.categories')}>
+      <header className="row__header">
+        <h2 className="row__title">{t('home.row.categories')}</h2>
+      </header>
+      <div className="row__track category-track" data-nav-row="home-categories" data-nav-scroll="x">
+        {moods.map((m) => (
+          <button key={m.id} type="button" className="mood-tile mood-tile--compact" data-nav="" data-nav-id={`category:${m.id}`} onClick={() => navigate(paths.discover(undefined, undefined, m.id))}>
+            <span className="mood-tile__emoji" aria-hidden="true">
+              {m.emoji}
+            </span>
+            <span className="mood-tile__label">{t(m.label)}</span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
-function topGenreOf(list: { genres: string[] }[]): string | null {
-  const counts = new Map<string, number>();
-  for (const item of list) for (const g of item.genres) counts.set(g, (counts.get(g) ?? 0) + 1);
-  let best: string | null = null;
-  let max = 0;
-  for (const [g, n] of counts) if (n > max) [best, max] = [g, n];
-  return best;
-}
 
 export function HomeScreen() {
   const tr = useT();
   const advanced = experienceStore.use(selectIsAdvanced);
   const addons = useActiveAddons();
-  const list = libraryStore.use((s) => s.list);
-  const topGenre = useMemo(() => topGenreOf(list), [list]);
-  const savedIds = useMemo(() => new Set(list.map((i) => i.id)), [list]);
-  const plan = useMemo(() => planRows(addons, topGenre, savedIds, tr), [addons, topGenre, savedIds, tr]);
-  const heroRef = useMemo(() => listCatalogs(addons, { browsable: true }).find((r) => r.catalog.extra.every((e) => !e.isRequired)) ?? null, [addons]);
+  const plan = useMemo(() => planRows(addons, tr), [addons, tr]);
+  const heroRef = plan[0]?.ref ?? null;
+  const scope = useRef<HTMLDivElement | null>(null);
 
   if (addons.length === 0 || !heroRef) {
     // Standard users never manage addons: explain plainly; Advanced users get the shortcut.
@@ -323,11 +323,15 @@ export function HomeScreen() {
 
   return (
     <Screen className="screen--home">
-      <Hero refForHero={heroRef} />
-      <div className="rows">
-        <ContinueWatchingRow />
-        {plan.map((p, i) => (p.kind === 'catalog' ? <CatalogRow key={p.id} plan={p} index={i} /> : <MergedRow key={p.id} plan={p} index={i} />))}
-        <MyFavoritesRow />
+      <TrailerStage scope={scope} />
+      <div className="home" ref={scope}>
+        <Hero refForHero={heroRef} />
+        <div className="rows">
+          {plan.map((p, i) => (
+            <CatalogRow key={p.id} plan={p} index={i} />
+          ))}
+          <CategoriesRow />
+        </div>
       </div>
     </Screen>
   );

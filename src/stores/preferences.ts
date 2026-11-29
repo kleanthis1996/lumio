@@ -5,6 +5,8 @@ export type Resolution = 2160 | 1080 | 720 | 480;
 export type TvPreview = 'responsive' | '1080p' | '4k';
 export type SubtitleSize = 'small' | 'medium' | 'large';
 export type TextSize = 'standard' | 'large' | 'xlarge';
+export type StartupAnimation = 'full' | 'short' | 'off';
+export type TrailerMode = 'off' | 'muted' | 'sound';
 
 export interface Preferences {
   playback: {
@@ -30,6 +32,11 @@ export interface Preferences {
     textSize: TextSize;
     tvPreview: TvPreview;
     showRemoteOverlay: boolean;
+    /** Brand intro on later launches (the very first launch always plays the full intro unless motion is reduced). */
+    startupAnimation: StartupAnimation;
+    startupSound: boolean;
+    /** Trailer autoplay on the Home hero and focused titles. */
+    trailers: TrailerMode;
   };
 }
 
@@ -37,7 +44,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   playback: { maxResolution: 2160, preferHdr: true, autoplayNextEpisode: true, hideNotWebReady: true, maxAttempts: 3, manualSourceSelection: false },
   subtitles: { language: 'auto', size: 'large', background: true },
   audio: { language: 'auto' },
-  appearance: { reduceMotion: false, textSize: 'standard', tvPreview: 'responsive', showRemoteOverlay: __DEV__ },
+  appearance: { reduceMotion: false, textSize: 'standard', tvPreview: 'responsive', showRemoteOverlay: __DEV__, startupAnimation: 'short', startupSound: true, trailers: 'sound' },
 };
 
 function mergeSection<T extends object>(defaults: T, raw: unknown): T {
@@ -71,6 +78,8 @@ export const preferencesStore = createStore<Preferences>(DEFAULT_PREFERENCES, {
       merged.subtitles.size = oneOf(merged.subtitles.size, ['small', 'medium', 'large'], 'large');
       merged.audio.language = oneOf(merged.audio.language, ['auto', 'el', 'en'], 'auto');
       merged.appearance.textSize = oneOf(merged.appearance.textSize, ['standard', 'large', 'xlarge'], 'standard');
+      merged.appearance.startupAnimation = oneOf(merged.appearance.startupAnimation, ['full', 'short', 'off'], 'short');
+      merged.appearance.trailers = oneOf(merged.appearance.trailers, ['off', 'muted', 'sound'], 'sound');
       merged.appearance.tvPreview = oneOf(merged.appearance.tvPreview, ['responsive', '1080p', '4k'], 'responsive');
       return merged;
     },

@@ -72,7 +72,7 @@ export function PlayerScreen({ type, id, videoId, source }: { type: string; id: 
   if (!meta.data) {
     return (
       <div className="player player--message" data-nav-scope="" data-nav-zone="player">
-        <Spinner label={t('player.preparing')} />
+        <Spinner kind="ring" size="5rem" label={t('player.preparing')} />
         <p className="player__status">{t('player.preparing')}</p>
         <BackToExit />
       </div>
@@ -351,7 +351,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
 
       {busy ? (
         <div className="player__center" role="status" aria-live="polite">
-          <Spinner label={statusText} />
+          <Spinner kind="ring" size="5rem" label={statusText} />
           <p className="player__status player__status--large">{statusText}</p>
           {advanced && session.current ? (
             <p className="player__status">{t('player.trying', { n: session.attempts.length, source: session.current.candidate.label })}</p>
@@ -363,7 +363,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
       ) : null}
       {active && state.status === 'buffering' && !busy ? (
         <div className="player__center player__center--soft">
-          <Spinner label={t('player.buffering')} />
+          <Spinner kind="ring" size="5rem" label={t('player.buffering')} />
         </div>
       ) : null}
 

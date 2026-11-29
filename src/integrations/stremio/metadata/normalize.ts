@@ -143,7 +143,13 @@ export function normalizeMetaDetail(raw: unknown, sourceAddonId?: string): MetaD
       }
     }
   }
-  const trailers = Array.isArray(body.trailers) ? body.trailers.filter(isRecord) : [];
+  // Trailers: `trailers[].source` (type "Trailer"; clips last) and `trailerStreams[].ytId` — YouTube ids only.
+  const trailerList = Array.isArray(body.trailers) ? body.trailers.filter(isRecord) : [];
+  const trailerIds = [
+    ...trailerList.filter((t) => t.type === undefined || t.type === 'Trailer').map((t) => t.source),
+    ...(Array.isArray(body.trailerStreams) ? body.trailerStreams.filter(isRecord).map((t) => t.ytId) : []),
+    ...trailerList.filter((t) => t.type !== undefined && t.type !== 'Trailer').map((t) => t.source),
+  ];
   const hints = isRecord(body.behaviorHints) ? body.behaviorHints : {};
   return {
     ...preview,
@@ -156,10 +162,7 @@ export function normalizeMetaDetail(raw: unknown, sourceAddonId?: string): MetaD
     country: text(body.country, 80),
     awards: text(body.awards, 300),
     website: safeExternalUrl(body.website),
-    trailerYtIds: trailers
-      .map((t) => text(t.source, 20))
-      .filter((s): s is string => !!s && /^[\w-]{6,20}$/.test(s))
-      .slice(0, 3),
+    trailerYtIds: [...new Set(trailerIds.map((t) => text(t, 20)).filter((s): s is string => !!s && /^[\w-]{6,20}$/.test(s)))].slice(0, 3),
     defaultVideoId: text(hints.defaultVideoId, 240),
     isLive: hints.isLive === true,
   };

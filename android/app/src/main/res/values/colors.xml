@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="lumio_midnight">#080D1B</color>
-    <color name="lumio_navy">#111A30</color>
-    <color name="lumio_blue">#5B9CFF</color>
-    <color name="lumio_ice">#B9D7FF</color>
-    <color name="lumio_text">#F5F7FC</color>
-    <color name="lumio_secondary">#929DB2</color>
+    <color name="lumio_midnight">#07071A</color>
+    <color name="lumio_navy">#10112B</color>
+    <color name="lumio_blue">#8F7BFF</color>
+    <color name="lumio_ice">#DCCFFF</color>
+    <color name="lumio_text">#F5F5FC</color>
+    <color name="lumio_secondary">#9A9DBD</color>
 </resources>

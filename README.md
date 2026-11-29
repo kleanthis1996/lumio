@@ -4,7 +4,7 @@
 
 LUMIO is an independent, TV-first entertainment client for Stremio-compatible addons, built with React and TypeScript, designed for Android TV and developed in a desktop browser. It is not affiliated with or endorsed by Stremio, and it does not host or provide any media.
 
-> **Project stage:** early development (v0.1.0). The web application runs and has automated tests. The Android TV host app (`android/`) is written but **has not been built or run yet**. See [Status](#status--what-is-real-simulated-and-pending) for exactly what is implemented, simulated or pending.
+> **Project stage:** early development (v0.1.0). The web application runs and has automated tests. The Android TV host app (`android/`) builds in Android Studio and runs on a real Android TV box; LG webOS is not supported yet. See [Status](#status--what-is-real-simulated-and-pending) for exactly what is implemented, simulated or pending.
 
 ## Product vision
 
@@ -127,7 +127,15 @@ Full command list: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). In the original
 | Remote navigation: top bar, rows with memory, focus restoration, focus traps, focus captions, visible Back, text size | **Working** (e2e tested by keyboard) |
 | Addon protocol (manifest validation, catalogs, search, meta, streams, subtitles) against real HTTP addons | **Working** |
 | Browser playback of direct HTTP(S) MP4/WebM | **Implemented**; exercised only with the fixture addon’s optional sample video |
-| LUMIO AI | **Working on-device intent parser** (rule-based, Greek + English), not a language model; remote-model interface ready |
+| LUMIO AI | **Working on-device intent parser** (rule-based, Greek + English), not a language model; results are always real catalog titles. Themes/plots/actors are **not understood yet** (needs richer metadata or a model; kept on-device by decision) |
+| LUMIO AI voice input (Greek/English), edge illumination, listening / processing / responding / error states, text fallback | **Implemented**: Web Speech API path e2e-tested with a simulated recogniser; Android TV SpeechRecognizer path unit-tested against a fake bridge, **not yet tested on a device** (needs a remote/box with a microphone). LG webOS: **not yet supported** |
+| Brand system (curved-L symbol, wordmark, app icon, TV banner, monochrome/white variants, loaders) | **Implemented** — see `docs/BRAND.md` |
+| Startup intro (light draws the symbol, wordmark, ≈3.6 s first launch, 1.2 s / off later, any key skips) with original synthesised sound | **Implemented and e2e tested** (visuals). Sound on Android TV **not yet verified on the box** (depends on the WebView allowing audio without a tap; if refused, the intro plays silently) |
+| Home: hero with compact Continue card, Popular movies, Popular series, Categories | **Working** (unit + e2e tested) |
+| Continue Watching long-press menu (Resume / More info / Remove / Cancel) | **Working** (e2e tested by keyboard); long press of OK on the real remote **to be confirmed on the box** |
+| Movies / Series: compact genre line + filter side panel (Show results / Reset) | **Working** (unit + e2e tested) |
+| Trailer autoplay (5 s on hero or a focused poster, one at a time, stops on any move; Off / Muted / With sound) | **Partially supported**: only titles whose metadata lists a YouTube trailer (Cinemeta does); plays through YouTube's embedded player. Logic unit-tested; **real playback not yet verified on the box** (needs network to YouTube) |
+| Loading indicators: page/content (symbol line), buffering (light ring), skeletons, image fade-in | **Implemented** |
 | Demo content and demo playback | **Simulated**, always labelled |
 | Audio-track switching inside a stream (auto-pick of the preferred language, manual list) | **Implemented in the web layer and unit-tested**; works only with the native Android TV player, which reports the tracks |
 | Hardware/software decoding & buffer options | **Needs the native Android TV player** (explained in Settings, no dead controls) |
@@ -138,8 +146,8 @@ Full command list: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). In the original
 | Library & watch-progress sync with the Stremio account | **Pending**: via stremio-core |
 | Torrent (P2P) playback | **Not available**: shown as unsupported, never faked |
 | Bridge to the native player (`NativeBridgeEngine`, protocol v1) | **Working against a fake host** (unit tested) |
-| Native Android TV app (`android/`: WebView host, Media3 player, Back, WebView gate) | **Source written, not yet built**: no Android SDK in the environment where it was written; Kotlin only syntax-checked |
-| Android 9 / Mi Box S verification | **Pending**: needs a real box |
+| Native Android TV app (`android/`: WebView host, Media3 player, Back, WebView gate) | **Built and running** on the owner's Android TV box (debug APK from Android Studio); QR setup and debrid playback seen working there. Changes since then are Kotlin syntax-checked only until the next build |
+| LG webOS | **Not yet supported**: next platform target (packaging, Magic Remote, Back, video and voice limits to be verified on an LG TV) |
 
 ## Documentation
 
@@ -151,6 +159,7 @@ Index: [`docs/README.md`](docs/README.md)
 - [Playback engine](docs/PLAYBACK_ENGINE.md)
 - [Performance & device compatibility](docs/PERFORMANCE.md): device tiers, what adapts, lab measurements, device test matrix and targets
 - [Android TV](docs/ANDROID_TV.md) and [Android host app](android/README.md)
+- [Brand identity](docs/BRAND.md): symbol, variants, colours, intro, sound, loaders
 - [Security & privacy](docs/SECURITY.md)
 - [Development](docs/DEVELOPMENT.md)
 

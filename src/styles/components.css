@@ -158,7 +158,7 @@
 }
 
 .setting-toggle:focus .setting-toggle__desc {
-  color: rgb(8 13 27 / 0.7);
+  color: rgb(7 7 26 / 0.7);
 }
 
 .setting-toggle__text {
@@ -206,7 +206,7 @@
 }
 
 .setting-toggle:focus .switch:not(.is-on) {
-  background: rgb(8 13 27 / 0.25);
+  background: rgb(7 7 26 / 0.25);
 }
 
 .setting-toggle:focus .switch__thumb {
@@ -315,7 +315,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  background: rgb(8 13 27 / 0.6);
+  background: rgb(7 7 26 / 0.6);
   font-weight: var(--font-weight-semibold);
   color: var(--color-danger);
 }
@@ -361,7 +361,7 @@
   width: 3.25rem;
   height: 3.25rem;
   border-radius: 50%;
-  background: rgb(8 13 27 / 0.55);
+  background: rgb(7 7 26 / 0.55);
   opacity: 0;
   transition: opacity var(--duration-fast);
 }
@@ -385,10 +385,22 @@
   aspect-ratio: 16 / 9;
 }
 
+.artwork {
+  background: var(--color-surface);
+}
+
+/* Images fade in once decoded; nothing animates on the lightest tier. */
 .artwork img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+.artwork img.is-loaded,
+[data-effects='minimal'] .artwork img {
+  opacity: 1;
 }
 
 .artwork--fallback {
@@ -489,7 +501,7 @@
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgb(185 215 255 / 0.06), transparent);
+  background: linear-gradient(90deg, transparent, rgb(220 207 255 / 0.06), transparent);
   animation: shimmer 1600ms ease-in-out infinite;
   animation-delay: inherit;
 }
@@ -597,16 +609,65 @@
   display: inline-block;
   width: 3rem;
   height: 3rem;
+  flex-shrink: 0;
 }
 
-.spinner__arc {
+.spinner svg {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
-  border: 0.3rem solid rgb(185 215 255 / 0.15);
-  border-top-color: var(--color-accent);
-  animation: spin 900ms linear infinite;
+  overflow: visible;
+}
+
+.spinner__draw {
+  fill: none;
+  stroke: url(#lumio-draw-grad);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: spinner-draw 1600ms var(--ease-standard) infinite;
+}
+
+@keyframes spinner-draw {
+  50% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+
+.spinner__track {
+  fill: none;
+  stroke: rgb(220 207 255 / 0.14);
+  stroke-width: 4;
+}
+
+.spinner__ring {
+  fill: none;
+  stroke: url(#lumio-ring-grad);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 30 70;
+  transform-origin: 50% 50%;
+  animation: spin 1100ms linear infinite;
+}
+
+[data-reduce-motion='true'] .spinner__draw {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+
+[data-reduce-motion='true'] .spinner__ring {
+  animation-duration: 3s;
+}
+
+.page-loader {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
 }
 
 @keyframes spin {
@@ -765,7 +826,7 @@
   z-index: var(--z-modal);
   display: grid;
   place-items: center;
-  background: rgb(8 13 27 / 0.72);
+  background: rgb(7 7 26 / 0.72);
   backdrop-filter: blur(0.5rem);
   animation: fade-in var(--duration-base) var(--ease-standard);
 }
@@ -791,6 +852,37 @@
 
 .modal--wide {
   width: min(72rem, 90%);
+}
+
+.modal-backdrop--side {
+  place-items: stretch end;
+  background: rgb(7 7 26 / 0.55);
+}
+
+.modal--side {
+  width: min(44rem, 40%);
+  max-height: none;
+  height: 100%;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+  padding: var(--safe-y) var(--space-10);
+  display: flex;
+  flex-direction: column;
+  animation: side-in var(--duration-base) var(--ease-standard);
+}
+
+.modal--side .modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  flex: 1;
+}
+
+@keyframes side-in {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
 }
 
 @keyframes modal-in {
@@ -845,7 +937,7 @@
 }
 
 .option:focus .option__hint {
-  color: rgb(8 13 27 / 0.65);
+  color: rgb(7 7 26 / 0.65);
 }
 
 /* ---------------------------------------------------------------- form fields */
@@ -876,7 +968,7 @@
 .inline-search input:focus,
 .search-bar__input:focus {
   border-color: var(--color-focus);
-  box-shadow: 0 0 0 0.25rem rgb(185 215 255 / 0.18);
+  box-shadow: 0 0 0 0.25rem rgb(220 207 255 / 0.18);
 }
 
 .field__hint {

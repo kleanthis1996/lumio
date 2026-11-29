@@ -3,13 +3,53 @@ import { Button } from '../buttons/Button';
 import { Icon, type IconName } from '../icons';
 import { uiStore } from '../../stores/ui';
 import { useT } from '../../i18n';
+import { CENTERLINE_PATH } from '../../brand/geometry';
 
-export function Spinner({ label }: { label?: string }) {
+/**
+ * LUMIO loading indicators — one family, different weights (see docs/BRAND.md):
+ *  - `draw` (default): the symbol's centre line drawing itself in a loop — pages, lists, requests.
+ *  - `ring`: the light ring — playback preparing and buffering.
+ * Both are a single animated stroke (cheap on every tier); with reduced motion they hold still.
+ */
+export function Spinner({ label, kind = 'draw', size }: { label?: string; kind?: 'draw' | 'ring'; size?: string }) {
   const { t } = useT();
+  const style = size ? { width: size, height: size } : undefined;
   return (
-    <span className="spinner" role="status" aria-label={label ?? t('common.loading')}>
-      <span className="spinner__arc" />
+    <span className={`spinner spinner--${kind}`} role="status" aria-label={label ?? t('common.loading')} style={style}>
+      {kind === 'ring' ? (
+        <svg viewBox="0 0 56 56" aria-hidden="true">
+          <defs>
+            <linearGradient id="lumio-ring-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#4c5bff" />
+              <stop offset="0.6" stopColor="#9b5cff" />
+              <stop offset="1" stopColor="#ffb46b" />
+            </linearGradient>
+          </defs>
+          <circle className="spinner__track" cx="28" cy="28" r="22" />
+          <circle className="spinner__ring" cx="28" cy="28" r="22" pathLength={100} />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 106 106" aria-hidden="true">
+          <defs>
+            <linearGradient id="lumio-draw-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#9b5cff" />
+              <stop offset="0.7" stopColor="#4c5bff" />
+              <stop offset="1" stopColor="#ffb46b" />
+            </linearGradient>
+          </defs>
+          <path className="spinner__draw" d={CENTERLINE_PATH} pathLength={100} />
+        </svg>
+      )}
     </span>
+  );
+}
+
+/** Centred page-level loader (lazy screens, first data of a page). */
+export function PageLoader({ label }: { label?: string }) {
+  return (
+    <div className="page-loader" aria-busy="true">
+      <Spinner label={label} size="4.5rem" />
+    </div>
   );
 }
 

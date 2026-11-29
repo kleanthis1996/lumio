@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Screen } from '../../app/AppShell';
 import { navigate, paths } from '../../app/router';
 import { Button, Chip } from '../../components/buttons/Button';
 import { PosterCard } from '../../components/cards/Cards';
 import { EmptyState, ErrorState, SkeletonGrid, Spinner } from '../../components/feedback/Feedback';
+import { Modal } from '../../components/overlays/Modal';
+import { hiddenFilterCount, QUICK_COUNT, quickGenres } from './filters';
 import { catalogTypes, genreOptions, isBrowsable, listCatalogs, supportsExtra } from '../../integrations/stremio/catalogs/catalogs';
 import { userMessage } from '../../integrations/stremio/client/errors';
 import type { MetaPreview } from '../../integrations/stremio/types';
@@ -32,49 +34,51 @@ function sortItems(items: MetaPreview[], sort: SortKey) {
   return copy;
 }
 
-function ChipRow({ rowId, label, children }: { rowId: string; label: string; children: ReactNode }) {
+function ChipGroup({ rowId, label, children }: { rowId: string; label: string; children: ReactNode }) {
   return (
-    <div className="filter-row">
-      <span className="filter-row__label">{label}</span>
-      <div className="filter-row__chips" data-nav-row={rowId} data-nav-scroll="x">
+    <div className="filter-group">
+      <span className="filter-group__label">{label}</span>
+      <div className="filter-group__chips" data-nav-row={rowId}>
         {children}
       </div>
     </div>
   );
 }
 
+interface Filters {
+  type: string;
+  catalogKey: string | null;
+  genre?: string;
+  sort: SortKey;
+  text: string;
+}
+
+/**
+ * Movies / Series: posters fill the screen. One compact line holds the genre choice and a
+ * "Filters" button; collection, sort, type and text filtering open in a side panel and apply
+ * only with "Show results" (Reset restores the defaults; Back closes without changes).
+ */
 export function DiscoverScreen({ fixedType, title, initialType, initialGenre, header }: { fixedType?: string; title: string; initialType?: string; initialGenre?: string; header?: ReactNode }) {
   const tr = useT();
   const { t } = tr;
   const advanced = experienceStore.use(selectIsAdvanced);
   const addons = useActiveAddons();
   const types = useMemo(() => catalogTypes(addons), [addons]);
-  const [type, setType] = useState<string>(fixedType ?? initialType ?? types[0] ?? 'movie');
+  const defaultType = fixedType ?? initialType ?? types[0] ?? 'movie';
+  const [filters, setFilters] = useState<Filters>({ type: defaultType, catalogKey: null, genre: initialGenre, sort: 'default', text: '' });
+  const [panelOpen, setPanelOpen] = useState(false);
+  const { type, catalogKey, genre, sort } = filters;
   useEffect(() => {
-    if (!fixedType && !types.includes(type) && types[0]) setType(types[0]);
+    if (!fixedType && !types.includes(type) && types[0]) setFilters((f) => ({ ...f, type: types[0] }));
   }, [types, type, fixedType]);
 
   const catalogs = useMemo(() => listCatalogs(addons, { type, browsable: true }), [addons, type]);
-  const [catalogKey, setCatalogKey] = useState<string | null>(null);
   const ref = catalogs.find((c) => c.key === catalogKey) ?? catalogs[0] ?? null;
   const genres = ref ? genreOptions(ref.catalog) : [];
   const genreRequired = !!ref?.catalog.extra.find((e) => e.name === 'genre')?.isRequired;
-  const [genre, setGenre] = useState<string | undefined>(initialGenre);
-  const firstRun = useRef(true);
   const effectiveGenre = genre && genres.includes(genre) ? genre : genreRequired ? genres[0] : undefined;
-  const [sort, setSort] = useState<SortKey>('default');
-  const [filter, setFilter] = useState('');
+  const filter = filters.text;
   const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    if (firstRun.current) {
-      firstRun.current = false;
-      return;
-    }
-    setGenre(undefined);
-    setFilter('');
-    setQuery('');
-  }, [type, catalogKey]);
 
   const canServerSearch = !!ref && supportsExtra(ref.catalog, 'search');
   const paged = usePagedCatalog(ref && isBrowsable(ref.catalog) ? ref : null, { genre: effectiveGenre, search: canServerSearch && query ? query : undefined });
@@ -90,17 +94,16 @@ export function DiscoverScreen({ fixedType, title, initialType, initialGenre, he
     return sortItems(list, sort);
   }, [paged.data, filter, canServerSearch, sort]);
 
-  // Debounce server-side search input.
   useEffect(() => {
-    if (!canServerSearch) return;
-    const t = setTimeout(() => setQuery(filter.trim()), 450);
-    return () => clearTimeout(t);
+    setQuery(canServerSearch ? filter.trim() : '');
   }, [filter, canServerSearch]);
 
   const data = paged.data;
   const onCardFocus = (index: number) => {
     if (data && !data.done && !data.loadingMore && index >= items.length - 8) void paged.loadMore();
   };
+  const hidden = hiddenFilterCount(filters, catalogs[0]?.key ?? null, !fixedType && type !== defaultType);
+  const quick = quickGenres(genres, effectiveGenre);
 
   if (addons.length === 0) {
     return (
@@ -124,60 +127,36 @@ export function DiscoverScreen({ fixedType, title, initialType, initialGenre, he
   return (
     <Screen title={title} className="screen--discover">
       {header}
-      <div className="filters">
-        {!fixedType && types.length > 1 ? (
-          <ChipRow rowId="discover-types" label={t('discover.type')}>
-            {types.map((ty) => (
-              <Chip key={ty} selected={ty === type} navId={`type:${ty}`} onClick={() => setType(ty)}>
-                {typeLabel(ty, tr)}
-              </Chip>
-            ))}
-          </ChipRow>
+      <div className="quick-filters" data-nav-row="quick-filters" data-nav-scroll="x">
+        {genres.length > 0 && !genreRequired ? (
+          <Chip selected={!effectiveGenre} navId="genre:all" onClick={() => setFilters((f) => ({ ...f, genre: undefined }))}>
+            {t('discover.allGenres')}
+          </Chip>
         ) : null}
-        {catalogs.length > 1 ? (
-          <ChipRow rowId="discover-catalogs" label={t('discover.catalog')}>
-            {catalogs.map((c) => (
-              <Chip key={c.key} selected={c.key === ref?.key} navId={`catalog:${c.key}`} onClick={() => setCatalogKey(c.key)}>
-                {catalogTitle(c, tr)}
-                {advanced && addons.length > 1 ? <span className="chip__hint"> · {c.addon.manifest.name}</span> : null}
-              </Chip>
-            ))}
-          </ChipRow>
-        ) : null}
-        {genres.length > 0 ? (
-          <ChipRow rowId="discover-genres" label={t('discover.genre')}>
-            {!genreRequired ? (
-              <Chip selected={!effectiveGenre} navId="genre:all" onClick={() => setGenre(undefined)}>
-                {t('common.all')}
-              </Chip>
-            ) : null}
-            {genres.map((g) => (
-              <Chip key={g} selected={g === effectiveGenre} navId={`genre:${g}`} onClick={() => setGenre(g)}>
-                {genreLabel(g, tr)}
-              </Chip>
-            ))}
-          </ChipRow>
-        ) : null}
-        <ChipRow rowId="discover-sort" label={t('discover.sort')}>
-          {SORTS.map((so) => (
-            <Chip key={so.key} selected={so.key === sort} navId={`sort:${so.key}`} onClick={() => setSort(so.key)}>
-              {t(so.label)}
-            </Chip>
-          ))}
-          <label className="inline-search">
-            <span className="sr-only">{t('discover.filterLabel')}</span>
-            <input
-              type="search"
-              value={filter}
-              placeholder={canServerSearch ? t('discover.searchPlaceholder', { type: typeLabel(type, tr) }) : t('discover.filterPlaceholder')}
-              onChange={(e) => setFilter(e.target.value)}
-              data-nav=""
-              data-nav-id="discover-filter"
-            />
-          </label>
-        </ChipRow>
-        {sort !== 'default' ? <p className="filters__note">{t('discover.sortNote')}</p> : null}
+        {quick.map((g) => (
+          <Chip key={g} selected={g === effectiveGenre} navId={`genre:${g}`} onClick={() => setFilters((f) => ({ ...f, genre: g }))}>
+            {genreLabel(g, tr)}
+          </Chip>
+        ))}
+        <Button icon="filter" navId="filters:open" pressed={hidden > 0} onClick={() => setPanelOpen(true)}>
+          {hidden > 0 ? t('discover.filtersCount', { count: hidden }) : t('discover.filters')}
+        </Button>
       </div>
+      {panelOpen ? (
+        <FilterPanel
+          initial={filters}
+          fixedType={fixedType}
+          types={types}
+          addonsCount={addons.length}
+          advanced={advanced}
+          onApply={(f) => {
+            setFilters(f);
+            setPanelOpen(false);
+          }}
+          onClose={() => setPanelOpen(false)}
+          defaults={{ type: defaultType, catalogKey: null, genre: undefined, sort: 'default', text: '' }}
+        />
+      ) : null}
 
       {!ref ? (
         <EmptyState icon="discover" title={t('discover.noCatalogs', { type: typeLabel(type, tr) })} message={t('discover.noCatalogsHint')} />
@@ -209,5 +188,86 @@ export function DiscoverScreen({ fixedType, title, initialType, initialGenre, he
         </>
       )}
     </Screen>
+  );
+}
+
+function FilterPanel({
+  initial,
+  defaults,
+  fixedType,
+  types,
+  addonsCount,
+  advanced,
+  onApply,
+  onClose,
+}: {
+  initial: Filters;
+  defaults: Filters;
+  fixedType?: string;
+  types: string[];
+  addonsCount: number;
+  advanced: boolean;
+  onApply: (f: Filters) => void;
+  onClose: () => void;
+}) {
+  const tr = useT();
+  const { t } = tr;
+  const addons = useActiveAddons();
+  const [draft, setDraft] = useState<Filters>(initial);
+  const catalogs = useMemo(() => listCatalogs(addons, { type: draft.type, browsable: true }), [addons, draft.type]);
+  const ref = catalogs.find((c) => c.key === draft.catalogKey) ?? catalogs[0] ?? null;
+  const genres = ref ? genreOptions(ref.catalog) : [];
+  const set = (changes: Partial<Filters>) => setDraft((d) => ({ ...d, ...changes }));
+  return (
+    <Modal title={t('discover.filters')} side onClose={onClose}>
+      {!fixedType && types.length > 1 ? (
+        <ChipGroup rowId="panel-types" label={t('discover.type')}>
+          {types.map((ty) => (
+            <Chip key={ty} selected={ty === draft.type} navId={`panel-type:${ty}`} onClick={() => set({ type: ty, catalogKey: null, genre: undefined })}>
+              {typeLabel(ty, tr)}
+            </Chip>
+          ))}
+        </ChipGroup>
+      ) : null}
+      {catalogs.length > 1 ? (
+        <ChipGroup rowId="panel-catalogs" label={t('discover.catalog')}>
+          {catalogs.map((c) => (
+            <Chip key={c.key} selected={c.key === ref?.key} navId={`catalog:${c.key}`} onClick={() => set({ catalogKey: c.key, genre: undefined })}>
+              {catalogTitle(c, tr)}
+              {advanced && addonsCount > 1 ? <span className="chip__hint"> · {c.addon.manifest.name}</span> : null}
+            </Chip>
+          ))}
+        </ChipGroup>
+      ) : null}
+      {genres.length > QUICK_COUNT ? (
+        <ChipGroup rowId="panel-genres" label={t('discover.genre')}>
+          {genres.map((g) => (
+            <Chip key={g} selected={g === draft.genre} navId={`panel-genre:${g}`} onClick={() => set({ genre: draft.genre === g ? undefined : g })}>
+              {genreLabel(g, tr)}
+            </Chip>
+          ))}
+        </ChipGroup>
+      ) : null}
+      <ChipGroup rowId="panel-sort" label={t('discover.sort')}>
+        {SORTS.map((so) => (
+          <Chip key={so.key} selected={so.key === draft.sort} navId={`sort:${so.key}`} onClick={() => set({ sort: so.key })}>
+            {t(so.label)}
+          </Chip>
+        ))}
+      </ChipGroup>
+      <label className="filter-group">
+        <span className="filter-group__label">{t('discover.filterLabel')}</span>
+        <input className="field__input" type="search" value={draft.text} placeholder={t('discover.filterPlaceholder')} onChange={(e) => set({ text: e.target.value })} data-nav="" data-nav-id="discover-filter" />
+      </label>
+      {draft.sort !== 'default' ? <p className="filters__note">{t('discover.sortNote')}</p> : null}
+      <div className="modal__actions modal__actions--end" data-nav-row="panel-actions">
+        <Button variant="primary" icon="check" navId="filters:apply" onClick={() => onApply(draft)}>
+          {t('discover.showResults')}
+        </Button>
+        <Button navId="filters:reset" onClick={() => setDraft(defaults)}>
+          {t('discover.reset')}
+        </Button>
+      </div>
+    </Modal>
   );
 }

@@ -24,7 +24,7 @@ import {
 } from '../../stores/experience';
 import { libraryActions, libraryStore } from '../../stores/library';
 import { clearPlaybackHistory, getPlayback } from '../../stores/playback';
-import { preferencesStore, resetPreferences, setPreference, type Resolution, type SubtitleSize, type TextSize, type TvPreview } from '../../stores/preferences';
+import { preferencesStore, resetPreferences, setPreference, type Resolution, type SubtitleSize, type StartupAnimation, type TextSize, type TrailerMode, type TvPreview } from '../../stores/preferences';
 import { sessionActions, sessionStore } from '../../stores/session';
 import { perfActions, perfStore } from '../../stores/performance';
 import type { PerfMode } from '../../performance/budget';
@@ -180,6 +180,31 @@ function DisplaySection() {
         onChange={(v) => perfActions.setMode(v)}
       />
       <Toggle checked={a.reduceMotion} label={t('settings.display.reduceMotion')} description={t('settings.display.reduceMotionHint')} onChange={(v) => setPreference('appearance', { reduceMotion: v })} />
+      <Choice<StartupAnimation>
+        rowId="pref-intro"
+        label={t('settings.display.intro')}
+        description={t('settings.display.introHint')}
+        value={a.startupAnimation}
+        options={[
+          { value: 'full', label: t('settings.intro.full') },
+          { value: 'short', label: t('settings.intro.short') },
+          { value: 'off', label: t('settings.intro.off') },
+        ]}
+        onChange={(v) => setPreference('appearance', { startupAnimation: v })}
+      />
+      <Toggle checked={a.startupSound} label={t('settings.display.introSound')} description={t('settings.display.introSoundHint')} onChange={(v) => setPreference('appearance', { startupSound: v })} />
+      <Choice<TrailerMode>
+        rowId="pref-trailers"
+        label={t('settings.display.trailers')}
+        description={t('settings.display.trailersHint')}
+        value={a.trailers}
+        options={[
+          { value: 'sound', label: t('settings.trailers.sound') },
+          { value: 'muted', label: t('settings.trailers.muted') },
+          { value: 'off', label: t('settings.trailers.off') },
+        ]}
+        onChange={(v) => setPreference('appearance', { trailers: v })}
+      />
     </Group>
   );
 }

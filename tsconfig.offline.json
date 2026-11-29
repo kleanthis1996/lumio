@@ -5,7 +5,8 @@
     "paths": {
       "react": ["./scripts/offline-types/react.d.ts"],
       "react/jsx-runtime": ["./scripts/offline-types/jsx-runtime.d.ts"],
-      "react-dom/client": ["./scripts/offline-types/react-dom-client.d.ts"]
+      "react-dom/client": ["./scripts/offline-types/react-dom-client.d.ts"],
+      "react-dom": ["./scripts/offline-types/react-dom.d.ts"]
     }
   },
   "include": ["src", "test/unit", "test/fixtures", "scripts/offline-types"]

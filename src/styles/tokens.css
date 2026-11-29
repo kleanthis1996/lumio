@@ -7,15 +7,19 @@
  */
 :root {
   /* Brand palette (locked) */
-  --lumio-midnight: #080d1b;
-  --lumio-navy: #111a30;
-  --lumio-indigo: #17264a;
-  --lumio-blue: #5b9cff;
-  --lumio-blue-hover: #78b0ff;
-  --lumio-ice: #b9d7ff;
-  --text-primary: #f5f7fc;
-  --text-secondary: #929db2;
-  --surface-border: #263754;
+  --lumio-midnight: #07071a;
+  --lumio-navy: #10112b;
+  --lumio-indigo: #1b1a45;
+  --lumio-violet: #9b5cff;
+  --lumio-electric: #4c5bff;
+  --lumio-warm: #ffb46b;
+  /* Accent used for filled controls: violet-leaning blend, AA with dark text. */
+  --lumio-blue: #8f7bff;
+  --lumio-blue-hover: #a796ff;
+  --lumio-ice: #dccfff;
+  --text-primary: #f5f5fc;
+  --text-secondary: #9a9dbd;
+  --surface-border: #2a2a58;
 
   /* Semantic colour */
   --color-bg: var(--lumio-midnight);
@@ -24,11 +28,11 @@
   --color-surface-glass: rgb(17 26 48 / 0.72);
   --color-accent: var(--lumio-blue);
   --color-accent-hover: var(--lumio-blue-hover);
-  --color-accent-soft: rgb(91 156 255 / 0.16);
+  --color-accent-soft: rgb(155 92 255 / 0.18);
   --color-focus: var(--lumio-ice);
   --color-text: var(--text-primary);
   --color-text-muted: var(--text-secondary);
-  --color-text-on-accent: #06101f;
+  --color-text-on-accent: #0b0820;
   --color-border: var(--surface-border);
   --color-success: #6fd3a8;
   --color-warning: #f2c46d;
@@ -36,10 +40,10 @@
   --color-demo: #c6a8ff;
 
   /* Gradients (used sparingly) */
-  --gradient-hero-left: linear-gradient(90deg, rgb(8 13 27 / 0.96) 0%, rgb(8 13 27 / 0.78) 34%, rgb(8 13 27 / 0.12) 70%, rgb(8 13 27 / 0) 100%);
-  --gradient-hero-bottom: linear-gradient(0deg, var(--lumio-midnight) 0%, rgb(8 13 27 / 0.6) 22%, rgb(8 13 27 / 0) 48%);
-  --gradient-card-scrim: linear-gradient(0deg, rgb(8 13 27 / 0.92) 0%, rgb(8 13 27 / 0) 60%);
-  --gradient-arc: linear-gradient(90deg, var(--lumio-blue) 0%, var(--lumio-ice) 100%);
+  --gradient-hero-left: linear-gradient(90deg, rgb(7 7 26 / 0.96) 0%, rgb(7 7 26 / 0.78) 34%, rgb(7 7 26 / 0.12) 70%, rgb(7 7 26 / 0) 100%);
+  --gradient-hero-bottom: linear-gradient(0deg, var(--lumio-midnight) 0%, rgb(7 7 26 / 0.6) 22%, rgb(7 7 26 / 0) 48%);
+  --gradient-card-scrim: linear-gradient(0deg, rgb(7 7 26 / 0.92) 0%, rgb(7 7 26 / 0) 60%);
+  --gradient-arc: linear-gradient(90deg, var(--lumio-electric) 0%, var(--lumio-violet) 70%, var(--lumio-warm) 100%);
 
   /* Typography */
   --font-family: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -60,7 +64,7 @@
   --leading-tight: 1.1;
   --leading-snug: 1.3;
   --leading-body: 1.5;
-  --tracking-wordmark: 0.32em;
+  --tracking-wordmark: 0.42em;
   --tracking-label: 0.08em;
 
   /* Spacing scale (rem) */

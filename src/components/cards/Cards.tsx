@@ -31,6 +31,7 @@ export function Artwork({ src, alt, shape, eager = false }: { src?: string; alt:
         decoding="async"
         referrerPolicy="no-referrer"
         draggable={false}
+        onLoad={(e: { currentTarget: HTMLImageElement }) => e.currentTarget.classList.add('is-loaded')}
         onError={() => setFailed(true)}
       />
     </span>
@@ -61,6 +62,8 @@ export function PosterCard({ meta, navId, onSelect, progress, saved, removable, 
       data-nav=""
       data-nav-id={navId}
       data-nav-autofocus={autoFocus ? '' : undefined}
+      data-meta-type={meta.type}
+      data-meta-id={meta.id}
       aria-label={`${meta.name}${year ? `, ${year}` : ''}${saved ? `, ${t('card.inList')}` : ''}${removable ? ` — ${t('card.removeHint')}` : ''}`}
     >
       <span className="card__media">
@@ -108,7 +111,7 @@ export interface LandscapeCardProps {
 }
 
 /** Long press of OK (or right-click / long touch) on a card → `handler`. */
-function useLongPress(handler?: () => void) {
+export function useLongPress(handler?: () => void) {
   const ref = useRef<HTMLButtonElement | null>(null);
   const latest = useRef(handler);
   latest.current = handler;

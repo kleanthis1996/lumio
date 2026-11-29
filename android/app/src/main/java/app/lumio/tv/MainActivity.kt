@@ -25,6 +25,9 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import app.lumio.tv.bridge.LumioBridge
 import app.lumio.tv.playback.Media3Player
+import app.lumio.tv.voice.SpeechInput
+import android.Manifest
+import android.content.pm.PackageManager
 import org.json.JSONObject
 
 /**
@@ -43,6 +46,8 @@ class MainActivity : Activity() {
     private lateinit var player: Media3Player
     private lateinit var bridge: LumioBridge
     private var jankStats: JankStats? = null
+    private lateinit var speech: SpeechInput
+    private var pendingSpeechLanguage: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +64,18 @@ class MainActivity : Activity() {
         player = Media3Player(this, surface, profile.tier)
         bridge = LumioBridge(web, player, profile)
         player.listener = bridge
+        speech = SpeechInput(this) { state, text, error -> bridge.emitSpeech(state, text, error) }
+        bridge.voice = object : LumioBridge.VoiceHost {
+            override fun speechAvailable() = speech.available()
+            override fun startSpeech(language: String) {
+                // The microphone is asked for only when the user presses "Speak" the first time.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    pendingSpeechLanguage = language
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+                } else speech.start(language)
+            }
+            override fun stopSpeech() = speech.stop()
+        }
 
         val assets = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -86,6 +103,8 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
                 if (url.host == APP_HOST) return false
+                // Sub-frames (the embedded trailer player) load inside their own frame only.
+                if (!request.isForMainFrame) return false
                 // Never navigate the app WebView elsewhere. User-initiated https links open outside.
                 if (request.isForMainFrame && request.hasGesture() && url.scheme == "https") {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
@@ -142,6 +161,7 @@ class MainActivity : Activity() {
         super.onPause()
         jankStats?.isTrackingEnabled = false
         if (::player.isInitialized) player.pause()
+        if (::speech.isInitialized) speech.stop()
         if (::web.isInitialized) web.onPause()
     }
 
@@ -156,7 +176,20 @@ class MainActivity : Activity() {
         if (::web.isInitialized) web.saveState(outState)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_MIC) return
+        val language = pendingSpeechLanguage ?: return
+        pendingSpeechLanguage = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) speech.start(language)
+        else {
+            bridge.emitSpeech("error", null, "permission")
+            bridge.emitSpeech("end", null, null)
+        }
+    }
+
     override fun onDestroy() {
+        if (::speech.isInitialized) speech.stop()
         if (::player.isInitialized) player.release()
         if (::web.isInitialized) {
             web.removeJavascriptInterface("LumioNative")
@@ -186,5 +219,6 @@ class MainActivity : Activity() {
         const val APP_HOST = "appassets.androidplatform.net"
         const val APP_URL = "https://$APP_HOST/assets/web/index.html"
         const val MIN_WEBVIEW_MAJOR = 88
+        const val REQUEST_MIC = 41
     }
 }

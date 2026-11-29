@@ -44,6 +44,7 @@ const goto = async (path, ms = 900) => {
   }, path);
   await wait(ms);
 };
+const introGone = (p = page) => p.waitForSelector('[data-testid="startup-intro"]', { state: 'detached', timeout: 8000 });
 const debug = (fn) => page.evaluate((f) => window.__lumioDebug[f](), fn);
 const shot = (name) => page.screenshot({ path: join(root, 'test/e2e/artifacts', `${name}.png`) }).catch(() => undefined);
 
@@ -73,6 +74,16 @@ after(async () => {
 });
 
 describe('LUMIO end-to-end (remote / keyboard only)', () => {
+  it('first launch: the full brand intro plays over the loading app, and any key skips it', async () => {
+    const intro = await page.waitForSelector('[data-testid="startup-intro"]', { timeout: 3000 });
+    assert.equal(await intro.getAttribute('data-mode'), 'full');
+    assert.equal(await page.locator('[data-testid="startup-intro"] path[mask], [data-testid="startup-intro"] image').count(), 0, 'no bitmap logo');
+    await wait(600);
+    await page.keyboard.press('Escape');
+    await introGone();
+    assert.equal(await page.evaluate(() => location.hash.includes('onboarding') || location.hash === ''), true, 'the skip key did nothing else');
+  });
+
   it('onboarding: language suggested from the device, then the Stremio account step (demo chosen here)', async () => {
     await page.waitForSelector('.language-choices', { timeout: 6000 });
     assert.equal(await waitForFocus((id) => id?.startsWith('lang:')), 'lang:en');
@@ -128,6 +139,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await press('Enter');
     await page.waitForSelector('text=In My List');
     await page.reload();
+    await introGone();
     await page.waitForSelector('.app', { timeout: 6000 });
     await goto('/library');
     await page.waitForSelector('[data-nav-id="library:lumiodemo:signal-fire"]');
@@ -209,11 +221,25 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.equal(await focusedId(), 'nav:movies', 'Up returns to the selected tab');
   });
 
-  it('Continue Watching on Home: long press OK opens a menu; remove keeps My List and progress', async () => {
+  it('Home holds only the hero (with a compact Continue card), Popular movies, Popular series and Categories', async () => {
+    await goto('/', 1500);
+    const sections = await page.evaluate(() => [...document.querySelectorAll('.screen--home .rows > section')].map((s) => s.getAttribute('aria-label')));
+    assert.equal(sections.length, 3, `three rows under the hero (${sections})`);
+    assert.equal(sections[2], 'Categories');
+    assert.equal(await page.locator('.screen--home [data-nav-row="continue"]').count(), 0, 'no separate Continue Watching row');
+    assert.equal(await page.locator('.hero .hero-continue__card').count(), 1, 'the latest title sits in the hero');
+    await pressUntil('ArrowDown', (id) => id?.startsWith('category:'), 12);
+    await press('Enter');
+    await page.waitForSelector('.screen--discover-mood, .poster-grid', { timeout: 5000 });
+    assert.match(await page.evaluate(() => location.hash), /mood=/);
+  });
+
+  it('Continue on Home: long press OK opens a menu; remove keeps My List and progress', async () => {
     await goto('/', 1200);
-    await pressUntil('ArrowDown', (id) => id?.startsWith('continue:'));
+    await page.focus('[data-nav-id^="hero:play:"]');
+    await pressUntil('ArrowRight', (id) => id?.startsWith('hero-continue:'), 6);
     const id = await focusedId();
-    const metaId = id.slice('continue:'.length);
+    const metaId = id.slice('hero-continue:'.length);
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:library')).data);
     // Long press: OK held down.
     await page.keyboard.down('Enter');
@@ -228,7 +254,31 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok(!after.continueWatching.some((c) => c.metaId === metaId), 'removed from Continue Watching');
     assert.deepEqual(after.list, before.list, 'My List untouched');
     assert.deepEqual(after.progress, before.progress, 'viewing progress untouched');
-    assert.equal(await page.locator(`[data-nav-id="continue:${metaId}"]`).count(), 0);
+    assert.equal(await page.locator(`[data-nav-id="hero-continue:${metaId}"]`).count(), 0);
+  });
+
+  it('Movies: compact genre line; the filter panel applies only with "Show results", Back discards', async () => {
+    await goto('/movies', 1500);
+    assert.equal(await page.locator('.filters, .filter-row').count(), 0, 'no large filter block');
+    await pressUntil('ArrowRight', (id) => id === 'filters:open', 12);
+    await press('Enter');
+    await waitForFocus((id) => id?.startsWith('catalog:') || id?.startsWith('panel-') || id?.startsWith('sort:'));
+    await page.click('[data-nav-id="sort:rating"]');
+    await press('Escape');
+    await waitForFocus((id) => id === 'filters:open');
+    assert.equal(await page.textContent('[data-nav-id="filters:open"]'), 'Filters', 'Back closed the panel without applying');
+    await press('Enter');
+    await page.click('[data-nav-id="sort:rating"]');
+    await page.click('[data-nav-id="filters:apply"]');
+    await waitForFocus((id) => id === 'filters:open');
+    assert.equal(await page.textContent('[data-nav-id="filters:open"]'), 'Filters · 1');
+    const ratings = await page.evaluate(() => [...document.querySelectorAll('.poster-grid .card__rating')].slice(0, 4).map((e) => parseFloat(e.textContent)));
+    assert.deepEqual(ratings, [...ratings].sort((a, b) => b - a), 'sorted by rating');
+    await press('Enter');
+    await page.click('[data-nav-id="filters:reset"]');
+    await page.click('[data-nav-id="filters:apply"]');
+    await waitForFocus((id) => id === 'filters:open');
+    assert.equal(await page.textContent('[data-nav-id="filters:open"]'), 'Filters');
   });
 
   it('discover: pick a mood, see its best titles, Back returns to the moods', async () => {
@@ -264,6 +314,38 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok(await page.isVisible('.ai-result__why .tag:text("Comedy")'));
   });
 
+  it('LUMIO AI: speaking lights the screen edge, then shows real titles for what was heard', async () => {
+    await page.evaluate(() => {
+      class FakeRecognition {
+        start() {
+          window.__recognition = this;
+          setTimeout(() => this.onstart?.(), 30);
+        }
+        abort() {
+          this.onend?.();
+        }
+      }
+      window.SpeechRecognition = FakeRecognition;
+    });
+    await goto('/', 600);
+    await goto('/ai');
+    await waitForFocus((id) => id === 'ai:speak');
+    await press('Enter');
+    await page.waitForSelector('.ai-state--listening', { timeout: 3000 });
+    assert.ok(await page.isVisible('text=I’m listening…'));
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.ai-edge')).opacity !== '0'), true, 'edge illumination is on');
+    await page.evaluate(() => {
+      const r = window.__recognition;
+      r.lang === 'en-US' || (window.__wrongLang = r.lang);
+      r.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'something funny' }], { isFinal: true })] });
+      r.onend();
+    });
+    await page.waitForSelector('.ai-state--responding .ai-result .card', { timeout: 6000 });
+    assert.equal(await page.evaluate(() => window.__wrongLang ?? null), null, 'English recognition for the English app');
+    assert.ok(await page.isVisible('.ai-result__why .tag:text("Comedy")'));
+    await page.evaluate(() => delete window.SpeechRecognition);
+  });
+
   it('switches language to Greek everywhere and keeps it after a restart', async () => {
     await goto('/settings/language');
     await page.click('[data-nav-id="pref-applang:el"]');
@@ -271,6 +353,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.equal(await page.textContent('[data-nav-id="nav:home"]'), 'Αρχική');
     assert.equal(await page.getAttribute('html', 'lang'), 'el');
     await page.reload();
+    await introGone();
     await page.waitForSelector('.app', { timeout: 6000 });
     assert.equal(await page.textContent('[data-nav-id="nav:home"]'), 'Αρχική');
     await goto('/settings/language');
@@ -343,7 +426,10 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await press('Enter');
     await page.waitForSelector('.addon-list >> text=LUMIO Test Addon', { timeout: 5000 });
     await goto('/movies');
-    await page.click('text=Test Movies');
+    // Other collections are in the filter panel.
+    await page.click('[data-nav-id="filters:open"]');
+    await page.click('.modal--side >> text=Test Movies');
+    await page.click('[data-nav-id="filters:apply"]');
     await page.waitForSelector('[data-nav-id="grid:lumiotest:m1"]', { timeout: 6000 });
   });
 
@@ -458,6 +544,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     const errors = [];
     p.on('pageerror', (e) => errors.push(e.message));
     await p.goto(base);
+    await introGone(p);
     await p.waitForSelector('.language-choices', { timeout: 6000 });
     await p.keyboard.press('Enter');
     return { ctx, p, errors };

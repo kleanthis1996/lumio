@@ -97,3 +97,22 @@ Device checklist (Mi Box S, Android 9):
 
 ## What to test on a real box
 D-pad focus visibility at 3 m, overscan/safe areas, Back handling, 4K UI scaling, WebView memory on 2 GB devices, Media3 decoding of MKV/HEVC/HDR, audio passthrough, subtitle rendering, resume after sleep.
+
+Added with the brand and experience refinement (each one still needs to be checked on the box):
+
+- **Startup sound:** does it play on a normal launch? WebView audio without a tap depends on `mediaPlaybackRequiresUserGesture = false`. If audio is refused, the intro plays silently.
+- **Long press of OK** on the Continue card opens the menu (650 ms). A short press resumes playback.
+- **Voice:** pressing "Speak" asks for the microphone permission once, then the system recogniser listens in Greek or English. Check this with a remote that has a microphone. Some boxes have no recognition service; there LUMIO shows "Voice isn't available" and offers typing.
+- **Trailers:** after 5 s on the Home hero, a title with a Cinemeta trailer plays it through YouTube's embedded player. Check sound, that it stops on any key press, and that memory stays stable on 2 GB boxes.
+- **New icon and banner** in the launcher. API 24+ shows the gradient version; API 23 shows the flat one.
+
+## Voice input (Android)
+
+`voice/SpeechInput.kt` wraps `SpeechRecognizer` and sends `{"type":"speech","state",…}` app events
+(`listening`, `processing`, `partial`, `final`, `error`, `end`). The bridge methods are
+`speechAvailable()`, `startSpeech(lang)` and `stopSpeech()`. They are optional in protocol v1, so
+older hosts simply report that voice is unavailable. Permissions:
+
+- `RECORD_AUDIO` is requested at runtime, the first time the user presses "Speak".
+- The microphone is `required="false"`, so boxes without one can still install the app.
+- A `<queries>` entry for `RecognitionService` is declared for Android 11 and later.

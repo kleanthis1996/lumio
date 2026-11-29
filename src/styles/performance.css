@@ -9,14 +9,10 @@
 [data-effects='standard'] .modal-backdrop,
 [data-effects='minimal'] .modal-backdrop {
   backdrop-filter: none;
-  background: rgb(8 13 27 / 0.86);
+  background: rgb(7 7 26 / 0.86);
 }
 [data-effects='standard'] .player__art img.is-moving,
 [data-effects='minimal'] .player__art img.is-moving,
-[data-effects='standard'] .lumio-mark.is-animated .lumio-mark__halo,
-[data-effects='minimal'] .lumio-mark.is-animated .lumio-mark__halo {
-  animation: none;
-}
 [data-effects='standard'] .skeleton::after,
 [data-effects='minimal'] .skeleton::after {
   animation: none;

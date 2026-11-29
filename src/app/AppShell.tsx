@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { LumioMark } from '../brand/LumioLogo';
 import { Button } from '../components/buttons/Button';
 import { DemoBadge } from '../components/feedback/Feedback';
@@ -78,6 +78,10 @@ export function TopNav() {
 export function Screen({ children, className, title, actions, back }: { children: ReactNode; className?: string; title?: string; actions?: ReactNode; back?: boolean }) {
   const { t } = useT();
   const last = useRef(false);
+  // A new screen starts at the top: the navigation bar is visible again.
+  useEffect(() => {
+    uiStore.setState({ navHidden: false });
+  }, []);
   return (
     <main
       className={`screen ${className ?? ''}`}

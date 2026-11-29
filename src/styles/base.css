@@ -239,7 +239,7 @@ ol {
   right: 0;
   z-index: var(--z-rail);
   padding: calc(var(--safe-y) - var(--space-2)) var(--safe-x) var(--space-8);
-  background: linear-gradient(180deg, rgb(8 13 27 / 0.92) 0%, rgb(8 13 27 / 0.6) 60%, rgb(8 13 27 / 0) 100%);
+  background: linear-gradient(180deg, rgb(7 7 26 / 0.92) 0%, rgb(7 7 26 / 0.6) 60%, rgb(7 7 26 / 0) 100%);
   transition: opacity var(--duration-base) var(--ease-standard), transform var(--duration-base) var(--ease-standard);
 }
 
@@ -321,14 +321,15 @@ ol {
 .lumio-logo {
   display: inline-flex;
   align-items: center;
-  gap: 0.5em;
+  gap: 0.45em;
   line-height: 1;
 }
 
+/* Wordmark: thin, widely spaced capitals (matches the approved reference). */
 .lumio-logo__word {
-  font-weight: var(--font-weight-heavy);
+  font-weight: 300;
   letter-spacing: var(--tracking-wordmark);
-  font-size: 1em;
+  font-size: 0.9em;
   margin-right: calc(-1 * var(--tracking-wordmark));
 }
 
@@ -337,53 +338,40 @@ ol {
   overflow: visible;
 }
 
-.lumio-mark.is-animated .lumio-mark__arc {
+.lumio-mark.is-animated .lumio-mark__reveal {
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  animation: arc-draw 1100ms var(--ease-standard) 120ms forwards;
+  animation: mark-draw 1300ms var(--ease-standard) 150ms forwards;
 }
 
-.lumio-mark.is-animated .lumio-mark__dot {
-  transform-origin: 32px 42px;
-  transform: scale(0);
-  animation: dot-pop 500ms var(--ease-emphasized) 820ms forwards;
-}
-
-.lumio-mark.is-animated .lumio-mark__halo {
+.lumio-mark.is-animated .lumio-mark__flare {
   opacity: 0;
-  animation: halo 2400ms ease-in-out 900ms infinite;
+  animation: mark-flare 900ms ease-out 1250ms forwards;
 }
 
-@keyframes arc-draw {
+@keyframes mark-draw {
   to {
     stroke-dashoffset: 0;
   }
 }
 
-@keyframes dot-pop {
+@keyframes mark-flare {
+  40% {
+    opacity: 1;
+  }
   to {
-    transform: scale(1);
+    opacity: 0.85;
   }
 }
 
-@keyframes halo {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 0.9;
-  }
-}
-
-[data-reduce-motion='true'] .lumio-mark.is-animated .lumio-mark__arc {
+[data-reduce-motion='true'] .lumio-mark.is-animated .lumio-mark__reveal {
   animation: none;
   stroke-dashoffset: 0;
 }
 
-[data-reduce-motion='true'] .lumio-mark.is-animated .lumio-mark__dot {
+[data-reduce-motion='true'] .lumio-mark.is-animated .lumio-mark__flare {
   animation: none;
-  transform: none;
+  opacity: 0.85;
 }
 
 .icon {
