@@ -18,6 +18,8 @@
     "test:e2e": "node scripts/build.mjs && node test/e2e/run.mjs",
     "build:esbuild": "node scripts/build.mjs",
     "build:webos": "node scripts/build-webos.mjs",
+    "build:core": "node scripts/build-core.mjs",
+    "test:cloud": "cloud/test/run.sh",
     "package:webos": "node scripts/build-webos.mjs && ares-package dist-webos",
     "serve:dist": "node scripts/serve.mjs dist 4173",
     "test-addon": "node scripts/test-addon.mjs",

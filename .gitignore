@@ -73,4 +73,6 @@ Thumbs.db
 
 # LG webOS build output and packages
 dist-webos/
+# Shared core bundle for iOS (npm run build:core)
+dist-core/
 *.ipk

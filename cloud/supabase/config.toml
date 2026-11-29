@@ -1,0 +1,4 @@
+# LUMIO cloud (Supabase). Only the settings LUMIO relies on; everything else stays at Supabase's defaults.
+[functions.stremio-signin]
+# Devices call it before they have a LUMIO session.
+verify_jwt = false
