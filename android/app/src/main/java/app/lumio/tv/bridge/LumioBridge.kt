@@ -2,6 +2,8 @@ package app.lumio.tv.bridge
 
 // NOT YET BUILT OR TESTED: written without an Android SDK. See android/README.md.
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -138,6 +140,21 @@ class LumioBridge(
         if (text != null) e.put("text", text)
         if (error != null) e.put("error", error)
         emitAppEvent(e)
+    }
+
+    /**
+     * Optional in protocol v1: opens a trailer (a YouTube id from the title's metadata) in the
+     * TV's own YouTube app, which plays it smoothly; Back there returns to LUMIO. Returns false
+     * (and does nothing) when no YouTube app is installed, so the page can play it itself.
+     */
+    @JavascriptInterface
+    fun openYouTube(id: String): Boolean {
+        if (!trusted || !Regex("^[\\w-]{6,20}$").matches(id)) return false
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val resolvable = runCatching { intent.resolveActivity(web.context.packageManager) != null }.getOrDefault(false)
+        if (!resolvable) return false
+        main.post { runCatching { web.context.startActivity(intent) } }
+        return true
     }
 
     @JavascriptInterface

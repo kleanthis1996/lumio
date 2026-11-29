@@ -11,6 +11,11 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Trailers open in the TV's YouTube app when it is installed. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="vnd.youtube" />
+        </intent>
     </queries>
 
     <!-- TV-first, but installable on any device with a D-pad. -->

@@ -181,3 +181,22 @@ describe('home: Continue strip', () => {
     assert.equal(minutesLeft(undefined), null);
   });
 });
+
+describe('trailer button on Android TV', () => {
+  it('hands a valid id to the YouTube app when the host has one, otherwise plays in the page', async () => {
+    const { openInYouTubeApp } = await import('../../src/features/trailers/trailers');
+    const g = globalThis as Record<string, unknown>;
+    assert.equal(openInYouTubeApp('dQw4w9WgXcQ'), false, 'no host');
+    const opened: string[] = [];
+    g.LumioNative = { openYouTube: (id: string) => (opened.push(id), true) };
+    try {
+      assert.equal(openInYouTubeApp('dQw4w9WgXcQ'), true);
+      assert.equal(openInYouTubeApp('bad id!'), false);
+      assert.deepEqual(opened, ['dQw4w9WgXcQ']);
+      g.LumioNative = { openYouTube: () => false };
+      assert.equal(openInYouTubeApp('dQw4w9WgXcQ'), false, 'no YouTube app → in-page player');
+    } finally {
+      delete g.LumioNative;
+    }
+  });
+});

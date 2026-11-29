@@ -79,3 +79,19 @@ export function metaOf(el: Element | null): { type: string; id: string; placemen
   if (!type || !id) return null;
   return { type, id, placement: host.hasAttribute('data-trailer-hero') ? 'hero' : 'ambient' };
 }
+
+/**
+ * Android TV: hand the trailer to the TV's own YouTube app (smooth, full quality; Back returns to
+ * LUMIO). Returns false when not on the Android host or no YouTube app is installed — the page
+ * then plays it itself.
+ */
+export function openInYouTubeApp(ytId: string): boolean {
+  if (!isYouTubeId(ytId)) return false;
+  const host = (globalThis as { LumioNative?: { openYouTube?: (id: string) => boolean } }).LumioNative;
+  if (typeof host?.openYouTube !== 'function') return false;
+  try {
+    return host.openYouTube(ytId) === true;
+  } catch {
+    return false;
+  }
+}

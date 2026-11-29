@@ -8,11 +8,18 @@ import { focusManager } from '../../navigation/focusManager';
 import { toast } from '../../stores/ui';
 import { embedUrl, readPlayerMessage, YT_EMBED_ORIGIN } from './trailers';
 
-/** Full-size layout for a trailer the viewer chose to watch (good quality), scaled to cover. */
-const LAYOUT = { width: 1280, height: 720 };
+/**
+ * Layout size of the in-page player, scaled to cover the screen. 854×480 makes YouTube send a
+ * 480p stream, which TV boxes decode without stutter (720p in a web view did not keep up).
+ */
+const LAYOUT = { width: 854, height: 480 };
+/** Short buffering blips are not covered (no flicker); longer ones show LUMIO's loader. */
+const BUFFER_COVER_MS = 900;
 
 /**
  * Full-screen trailer from the title's own metadata (YouTube's embedded player, with sound).
+ * Used where the TV's YouTube app is not available (browsers, webOS for now, Android TV without
+ * YouTube); on Android TV with YouTube the trailer opens there instead.
  * Only the picture is shown: while the player loads, buffers or is paused, LUMIO's own cover,
  * loader or "Paused" sign hides YouTube's icons. OK pauses / resumes, Back closes, and it
  * closes by itself at the end. The frame is removed on close, which releases the player.
@@ -53,19 +60,23 @@ export function TrailerPlayer({ ytId, title, onClose }: { ytId: string; title: s
 
   useEffect(() => {
     let reveal: ReturnType<typeof setTimeout> | undefined;
+    let stall: ReturnType<typeof setTimeout> | undefined;
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const signal = readPlayerMessage(e.origin, e.data);
       if (signal === 'playing') {
         clearTimeout(reveal);
+        clearTimeout(stall);
         // Let the player's own start-up icon pass before showing the picture.
         reveal = setTimeout(() => setState('playing'), 700);
       } else if (signal === 'paused') {
         clearTimeout(reveal);
+        clearTimeout(stall);
         setState('paused');
       } else if (signal === 'buffering') {
         clearTimeout(reveal);
-        setState((s) => (s === 'paused' ? s : s === 'loading' ? 'loading' : 'buffering'));
+        clearTimeout(stall);
+        stall = setTimeout(() => setState((s) => (s === 'playing' ? 'buffering' : s)), BUFFER_COVER_MS);
       } else if (signal === 'ended') closeRef.current();
       else if (signal === 'error') {
         toast(t('trailer.failed'));
@@ -85,6 +96,7 @@ export function TrailerPlayer({ ytId, title, onClose }: { ytId: string; title: s
     return () => {
       window.removeEventListener('message', onMessage);
       clearTimeout(reveal);
+      clearTimeout(stall);
       clearTimeout(giveUp);
     };
   }, [t]);
