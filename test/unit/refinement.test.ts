@@ -4,7 +4,7 @@ import { chooseIntro, INTRO_TIMELINE } from '../../src/brand/StartupIntro';
 import { CENTERLINE_PATH, SYMBOL_PATH } from '../../src/brand/geometry';
 import { hiddenFilterCount, quickGenres } from '../../src/features/discover/filters';
 import { planRows, popularCatalog } from '../../src/features/home/homePlan';
-import { embedUrl, isYouTubeId, readPlayerMessage } from '../../src/features/trailers/trailers';
+import { embedUrl, isYouTubeId, nextTrailerSize, readPlayerMessage, TRAILER_SIZES, trailerStartSize } from '../../src/features/trailers/trailers';
 import { normalizeMetaDetail } from '../../src/integrations/stremio/metadata/normalize';
 import { listen, speechLanguage, toVoiceError, voiceAvailable, webSpeechError } from '../../src/services/voice/voice';
 import { translate, type t } from '../../src/i18n';
@@ -198,5 +198,20 @@ describe('trailer button on Android TV', () => {
     } finally {
       delete g.LumioNative;
     }
+  });
+});
+
+describe('trailers inside LUMIO: size per device, lighter when it stalls', () => {
+  it('starts at 720p on LG TVs, 480p on lighter Android boxes', () => {
+    assert.equal(TRAILER_SIZES[trailerStartSize('mid', 'webos')].height, 720);
+    assert.equal(TRAILER_SIZES[trailerStartSize('low', 'android')].height, 480);
+    assert.equal(TRAILER_SIZES[trailerStartSize('mid', 'android')].height, 480);
+    assert.equal(TRAILER_SIZES[trailerStartSize('high', 'android')].height, 720);
+  });
+  it('two stops within 30 s → one size down; never below 480p; old stops forgotten', () => {
+    assert.equal(nextTrailerSize(1, [1000], 2000), 1);
+    assert.equal(nextTrailerSize(1, [1000, 20_000], 25_000), 2);
+    assert.equal(nextTrailerSize(2, [1000, 2000], 3000), 2);
+    assert.equal(nextTrailerSize(1, [1000, 40_000], 45_000), 1);
   });
 });

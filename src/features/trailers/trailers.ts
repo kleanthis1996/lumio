@@ -98,6 +98,49 @@ export function openInYouTubeApp(ytId: string): boolean {
   }
 }
 
+/**
+ * Full-screen trailer sizes, largest first. YouTube's player picks its stream by the size it is
+ * laid out at, so the size decides how heavy the video is for the TV to decode.
+ */
+export const TRAILER_SIZES = [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 720 },
+  { width: 854, height: 480 },
+] as const;
+
+/**
+ * Where to start: 720p on LG TVs (the TV's own browser decodes it in hardware) and capable
+ * boxes; 480p on lighter Android boxes, where 720p in a web view stuttered; 1080p only on
+ * high-end computers.
+ */
+export function trailerStartSize(tier: 'low' | 'mid' | 'high', where: string): number {
+  if (where === 'webos') return 1;
+  if (where === 'android') return tier === 'high' ? 1 : 2;
+  return tier === 'high' ? 0 : tier === 'mid' ? 1 : 2;
+}
+
+/**
+ * Smoothness guard: if the trailer stops to load twice within 30 s once it has started, step
+ * down one size (never up again in that trailer). Pure, so it can be tested.
+ */
+export function nextTrailerSize(current: number, stalls: number[], now: number): number {
+  const recent = stalls.filter((t) => now - t <= 30_000);
+  return recent.length >= 2 && current < TRAILER_SIZES.length - 1 ? current + 1 : current;
+}
+
+/** Opens connections to YouTube ahead of time (on title pages), so a trailer starts sooner. */
+export function preconnectYouTube() {
+  if (typeof document === 'undefined' || document.querySelector('link[data-lumio-preconnect]')) return;
+  for (const href of [YT_EMBED_ORIGIN, 'https://www.youtube.com', 'https://i.ytimg.com', 'https://s.ytimg.com']) {
+    const link = document.createElement('link');
+    link.rel = 'preconnect';
+    link.href = href;
+    link.crossOrigin = 'anonymous';
+    link.setAttribute('data-lumio-preconnect', '');
+    document.head.appendChild(link);
+  }
+}
+
 /** LG webOS: the YouTube app's id and its documented launch parameter. */
 export const WEBOS_YOUTUBE_APP = 'youtube.leanback.v4';
 

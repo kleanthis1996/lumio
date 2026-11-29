@@ -571,6 +571,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.equal(await focusedId(), 'trailer:toggle', 'focus stays inside the trailer');
     assert.match(await page.getAttribute('.trailer-player__frame', 'src'), /^https:\/\/www\.youtube-nocookie\.com\/embed\/lumioTest01\?/);
     assert.ok(await page.isVisible('.trailer-player.is-loading .trailer-player__cover'), 'the player is covered until it really plays');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.screen--details')).visibility), 'hidden', 'nothing behind the trailer is drawn');
     await press('Escape');
     await page.waitForSelector('[data-testid="trailer-player"]', { state: 'detached', timeout: 3000 });
     await waitForFocus((id) => id === 'details:trailer:lumiotest:m1');

@@ -2346,3 +2346,8 @@
 .tracks-panel__back {
   margin-bottom: var(--space-8);
 }
+
+/* While a trailer plays, nothing behind it is drawn: the TV only has the video to render. */
+.is-trailer-open .stage > :not(.trailer-player) {
+  visibility: hidden;
+}

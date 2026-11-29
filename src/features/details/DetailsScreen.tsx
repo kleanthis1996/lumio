@@ -18,7 +18,7 @@ import { toast } from '../../stores/ui';
 import { qualitySummary, SourcesLoader, useRankedStreams } from '../playback/SourcesPanel';
 import { resolvePlayTarget, type PlayTarget } from './playTarget';
 import { TrailerPlayer } from '../trailers/TrailerPlayer';
-import { openTrailerExternally } from '../trailers/trailers';
+import { preconnectYouTube } from '../trailers/trailers';
 import { genreLabel, useT } from '../../i18n';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { preferencesStore } from '../../stores/preferences';
@@ -155,6 +155,11 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const watched = libraryStore.use((s) => s.watched);
   const [showSources, setShowSources] = useState(false);
   const [trailer, setTrailer] = useState<string | null>(null);
+  // A title with a trailer: connect to YouTube now, so pressing "Trailer" starts it sooner.
+  const hasTrailer = (meta.data?.trailerYtIds.length ?? 0) > 0;
+  useEffect(() => {
+    if (hasTrailer) preconnectYouTube();
+  }, [hasTrailer]);
 
   const target = meta.data ? resolvePlayTarget(meta.data, cont, progress, watched) : null;
   const streams = useRankedStreams(type, target?.videoId ?? null, !!target);
@@ -245,7 +250,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
               {saved ? t('list.inList') : t('list.addLong')}
             </Button>
             {m.trailerYtIds.length ? (
-              <Button size="lg" icon="movie" navId={`details:trailer:${m.id}`} onClick={() => void openTrailerExternally(m.trailerYtIds[0]).then((opened) => (opened ? undefined : setTrailer(m.trailerYtIds[0])))}>
+              <Button size="lg" icon="movie" navId={`details:trailer:${m.id}`} onClick={() => setTrailer(m.trailerYtIds[0])}>
                 {t('details.trailer')}
               </Button>
             ) : null}
