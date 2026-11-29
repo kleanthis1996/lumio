@@ -86,3 +86,18 @@ describe('localization', () => {
     setLocale('en');
   });
 });
+
+describe('catalog titles', () => {
+  it('tells movie and series catalogs apart even when the addon names them the same', async () => {
+    const { catalogTitle } = await import('../../src/i18n/content');
+    const { translate } = await import('../../src/i18n');
+    const tr = (locale: 'en' | 'el') => ({ t: ((k: Parameters<typeof translate>[1], v?: Parameters<typeof translate>[2]) => translate(locale, k, v)) as typeof t });
+    const ref = (addonId: string, type: string, id: string, name: string) => ({ addon: { manifest: { id: addonId } }, catalog: { type, id, name } }) as never;
+    assert.equal(catalogTitle(ref('com.linvo.cinemeta', 'movie', 'top', 'Popular'), tr('el')), 'Δημοφιλείς ταινίες');
+    assert.equal(catalogTitle(ref('com.linvo.cinemeta', 'series', 'top', 'Popular'), tr('el')), 'Δημοφιλείς σειρές');
+    assert.equal(catalogTitle(ref('com.linvo.cinemeta', 'series', 'year', 'New'), tr('en')), 'New series');
+    assert.equal(catalogTitle(ref('other.addon', 'series', 'trending', 'Trending'), tr('en')), 'Trending · Series');
+    assert.equal(catalogTitle(ref('other.addon', 'movie', 'x', 'Greek Movies'), tr('en')), 'Greek Movies');
+    assert.equal(catalogTitle(ref('other.addon', 'channel', 'x', 'Live'), tr('en')), 'Live');
+  });
+});
