@@ -4,7 +4,9 @@ import { chooseIntro, INTRO_TIMELINE } from '../../src/brand/StartupIntro';
 import { CENTERLINE_PATH, SYMBOL_PATH } from '../../src/brand/geometry';
 import { hiddenFilterCount, quickGenres } from '../../src/features/discover/filters';
 import { planRows, popularCatalog } from '../../src/features/home/homePlan';
-import { embedUrl, isYouTubeId, nextTrailerSize, readPlayerMessage, TRAILER_SIZES, trailerStartSize } from '../../src/features/trailers/trailers';
+import { embedUrl, isYouTubeId, needsTrailerPage, nextTrailerSize, readPlayerMessage, TRAILER_PAGE_URL, TRAILER_SIZES, trailerPageUrl, trailerStartSize } from '../../src/features/trailers/trailers';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { normalizeMetaDetail } from '../../src/integrations/stremio/metadata/normalize';
 import { listen, speechLanguage, toVoiceError, voiceAvailable, webSpeechError } from '../../src/services/voice/voice';
 import { translate, type t } from '../../src/i18n';
@@ -213,5 +215,25 @@ describe('trailers inside LUMIO: size per device, lighter when it stalls', () =>
     assert.equal(nextTrailerSize(1, [1000, 20_000], 25_000), 2);
     assert.equal(nextTrailerSize(2, [1000, 2000], 3000), 2);
     assert.equal(nextTrailerSize(1, [1000, 40_000], 45_000), 1);
+  });
+});
+
+describe('trailers on LG webOS: through the LUMIO trailer page', () => {
+  it('only local-file copies of LUMIO use the page; only a valid video id goes in its address', () => {
+    assert.equal(needsTrailerPage('file:'), true);
+    assert.equal(needsTrailerPage('https:'), false);
+    assert.equal(trailerPageUrl('abcdEFGH123', { muted: false }), `${TRAILER_PAGE_URL}?v=abcdEFGH123&mute=0`);
+    assert.equal(trailerPageUrl('javascript:alert(1)', { muted: false }), null);
+  });
+  it("the page's state messages are read like YouTube's own; other origins are ignored", () => {
+    const msg = JSON.stringify({ event: 'onStateChange', info: 1 });
+    assert.equal(readPlayerMessage('https://kleanthis1996.github.io', msg), 'playing');
+    assert.equal(readPlayerMessage('https://evil.example', msg), null);
+  });
+  it("the page's inline script matches its Content-Security-Policy hash (it would not run otherwise)", () => {
+    const html = readFileSync('docs/player/trailer.html', 'utf8');
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)![1];
+    const hash = createHash('sha256').update(script).digest('base64');
+    assert.ok(html.includes(`'sha256-${hash}'`));
   });
 });

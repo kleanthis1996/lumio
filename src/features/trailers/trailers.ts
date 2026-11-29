@@ -24,7 +24,28 @@ export function coverScale(box: { width: number; height: number }, overscan = 1.
   return Math.max(box.width / TRAILER_LAYOUT.width, box.height / TRAILER_LAYOUT.height) * overscan;
 }
 export const YT_EMBED_ORIGIN = 'https://www.youtube-nocookie.com';
-const YT_ORIGINS = new Set(['https://www.youtube-nocookie.com', 'https://www.youtube.com']);
+
+/**
+ * LUMIO's trailer page (docs/player/trailer.html, published with GitHub Pages). Used when LUMIO
+ * runs from local files (LG webOS): such pages send YouTube no Referer and its player refuses
+ * (error 153). The page is a normal https page that shows YouTube's player and relays only its
+ * state and play/pause.
+ */
+export const TRAILER_PAGE_ORIGIN = 'https://kleanthis1996.github.io';
+export const TRAILER_PAGE_URL = `${TRAILER_PAGE_ORIGIN}/lumio/player/trailer.html`;
+
+const YT_ORIGINS = new Set(['https://www.youtube-nocookie.com', 'https://www.youtube.com', TRAILER_PAGE_ORIGIN]);
+
+/** True when this copy of LUMIO can't embed YouTube directly (no http(s) origin to identify it). */
+export function needsTrailerPage(protocol = typeof location !== 'undefined' ? location.protocol : 'https:'): boolean {
+  return protocol !== 'http:' && protocol !== 'https:';
+}
+
+/** The trailer page for a video id (only a valid id is ever put in the address). */
+export function trailerPageUrl(ytId: string, opts: { muted: boolean }): string | null {
+  if (!isYouTubeId(ytId)) return null;
+  return `${TRAILER_PAGE_URL}?${new URLSearchParams({ v: ytId, mute: opts.muted ? '1' : '0' }).toString()}`;
+}
 
 export const isYouTubeId = (id: string) => /^[\w-]{6,20}$/.test(id);
 

@@ -16,7 +16,8 @@ export const CSP = [
   'media-src * blob:',
   'connect-src *',
   "object-src 'none'",
-  "frame-src https://www.youtube-nocookie.com https://www.youtube.com",
+  // LUMIO's trailer page (GitHub Pages) is used where the app runs from local files (LG webOS).
+  "frame-src https://www.youtube-nocookie.com https://www.youtube.com https://kleanthis1996.github.io",
   "worker-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

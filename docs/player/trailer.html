@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!--
+  LUMIO trailer page (published with GitHub Pages: https://kleanthis1996.github.io/lumio/player/trailer.html).
+
+  Why it exists: LUMIO on LG webOS runs from the TV's storage (file://), which sends YouTube no
+  Referer, and YouTube's embedded player then refuses to play (error 153). This page is a normal
+  https page, so YouTube sees who is embedding it. LUMIO shows this page in a frame; the page shows
+  YouTube's official embedded player and passes along only the player's state (playing, paused…)
+  and LUMIO's play/pause commands. Nothing else: no other URLs, no data, no tracking.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'sha256-juraLoWpKZJvS6cR7Q9mcixwUaRxjJU4huiP79MRlz4='; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'"
+    />
+    <title>LUMIO trailer</title>
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+      iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    </style>
+  </head>
+  <body>
+    <script>
+      (function () {
+        var YT = 'https://www.youtube-nocookie.com';
+        var params = new URLSearchParams(location.search);
+        var id = params.get('v') || '';
+        var muted = params.get('mute') === '1';
+        // Only a YouTube video id is accepted — never a URL or anything else.
+        if (!/^[\w-]{6,20}$/.test(id)) return;
+        var q = new URLSearchParams({
+          autoplay: '1', mute: muted ? '1' : '0', controls: '0', disablekb: '1', fs: '0', rel: '0',
+          playsinline: '1', iv_load_policy: '3', modestbranding: '1', enablejsapi: '1', origin: location.origin,
+        });
+        var frame = document.createElement('iframe');
+        frame.src = YT + '/embed/' + encodeURIComponent(id) + '?' + q.toString();
+        frame.allow = 'autoplay; encrypted-media';
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.title = 'Trailer';
+        document.body.appendChild(frame);
+
+        // Ask the player for its state, then pass every state message up to LUMIO.
+        frame.addEventListener('load', function () {
+          var n = 0;
+          var ask = function () { frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'lumio-trailer' }), YT); };
+          ask();
+          var timer = setInterval(function () { if (++n > 10) clearInterval(timer); else ask(); }, 500);
+        });
+        window.addEventListener('message', function (e) {
+          if (e.origin === YT && e.source === frame.contentWindow && typeof e.data === 'string' && e.data.length < 20000) {
+            // LUMIO's packaged app has the opaque origin "null", so '*' is the only target that
+            // reaches it; the message is only the player's public state.
+            window.parent.postMessage(e.data, '*');
+            return;
+          }
+          if (e.source !== window.parent || typeof e.data !== 'string') return;
+          var msg;
+          try { msg = JSON.parse(e.data); } catch (err) { return; }
+          if (msg && msg.event === 'command' && (msg.func === 'playVideo' || msg.func === 'pauseVideo')) {
+            frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: msg.func, args: [] }), YT);
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

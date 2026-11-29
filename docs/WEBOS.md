@@ -72,3 +72,18 @@ instead, LG's own review is needed.
 - The intro film's sound.
 - The Trailer button opening YouTube.
 - Performance on the TV model, and the look on webOS versions older than webOS 22 (2022).
+
+
+## Trailers on webOS
+
+LUMIO on the TV runs from local files (`file://`). Such pages send YouTube no Referer, and
+YouTube's embedded player refuses to play without one (error 153). So on webOS the trailer goes
+through LUMIO's trailer page, `docs/player/trailer.html`, published with GitHub Pages at
+`https://kleanthis1996.github.io/lumio/player/trailer.html`. It is an ordinary https page: it
+shows YouTube's official embedded player for one video id and relays only the player's state and
+play/pause (checked in `test/unit/refinement.test.ts`). It accepts only a YouTube video id.
+
+One-time setup: GitHub → repository → Settings → Pages → Source "Deploy from a branch",
+Branch `main`, folder `/docs` → Save. (`docs/.nojekyll` serves the files as they are.)
+Until the page is online, or if YouTube refuses a video, the trailer opens in the TV's YouTube
+app instead.

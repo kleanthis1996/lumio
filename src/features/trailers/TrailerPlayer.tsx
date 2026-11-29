@@ -8,7 +8,7 @@ import { focusManager } from '../../navigation/focusManager';
 import { toast } from '../../stores/ui';
 import { platform } from '../../platform/platform';
 import { perfStore } from '../../stores/performance';
-import { embedUrl, nextTrailerSize, openTrailerExternally, readPlayerMessage, TRAILER_SIZES, trailerStartSize, YT_EMBED_ORIGIN } from './trailers';
+import { embedUrl, needsTrailerPage, nextTrailerSize, openTrailerExternally, readPlayerMessage, TRAILER_PAGE_ORIGIN, TRAILER_SIZES, trailerPageUrl, trailerStartSize, YT_EMBED_ORIGIN } from './trailers';
 /** Short buffering blips are not covered (no flicker); longer ones show LUMIO's loader. */
 const BUFFER_COVER_MS = 900;
 
@@ -136,7 +136,9 @@ export function TrailerPlayer({ ytId, title, onClose }: { ytId: string; title: s
     return () => clearTimeout(id);
   }, [state]);
 
-  const post = (message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(message), YT_EMBED_ORIGIN);
+  // From local files (LG webOS) the trailer goes through LUMIO's trailer page, which YouTube accepts.
+  const viaPage = needsTrailerPage();
+  const post = (message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(message), viaPage ? TRAILER_PAGE_ORIGIN : YT_EMBED_ORIGIN);
   const listen = () => {
     let n = 0;
     const ask = () => post({ event: 'listening', id: 'lumio-trailer' });
@@ -149,7 +151,7 @@ export function TrailerPlayer({ ytId, title, onClose }: { ytId: string; title: s
     else if (state === 'playing') post({ event: 'command', func: 'pauseVideo', args: [] });
   };
 
-  const src = embedUrl(ytId, { muted: false, origin: location.origin });
+  const src = viaPage ? trailerPageUrl(ytId, { muted: false }) : embedUrl(ytId, { muted: false, origin: location.origin });
   if (!src) return null;
   const host = (document.querySelector('.stage') as HTMLElement | null) ?? document.body;
   return createPortal(
