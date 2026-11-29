@@ -55,7 +55,7 @@ export interface AudioDecision {
   /** The track that should be playing (null when the stream reports no tracks). */
   track: AudioTrack | null;
   /** Why it was chosen. */
-  reason: 'manual' | 'preferred' | 'fallback' | 'stream-default' | 'none';
+  reason: 'manual' | 'original' | 'preferred' | 'fallback' | 'stream-default' | 'none';
   /** True when the track has to be switched (it is not the one playing now). */
   switchNeeded: boolean;
 }
@@ -100,7 +100,7 @@ export function playingTrack(tracks: AudioTrack[]): AudioTrack | undefined {
  */
 export function chooseAudioTrack(
   tracks: AudioTrack[],
-  opts: { preferred: string | null; manual?: string | null; appLocale: string; wantDescription?: boolean },
+  opts: { preferred: string | null; manual?: string | null; appLocale: string; wantDescription?: boolean; original?: string | null },
 ): AudioDecision {
   if (tracks.length === 0) return { track: null, reason: 'none', switchNeeded: false };
   const current = playingTrack(tracks) ?? tracks[0];
@@ -133,6 +133,9 @@ export function chooseAudioTrack(
     const fallback = best(playable.filter((t) => audioRoleOf(t) !== 'commentary')) ?? best(playable) ?? current;
     return decide(fallback, 'stream-default');
   }
+  // The film's original soundtrack, when the metadata states the original language.
+  const original = byLang(opts.original);
+  if (original) return decide(original, 'original');
   if (opts.preferred) {
     const preferred = byLang(opts.preferred);
     if (preferred) return decide(preferred, 'preferred');
@@ -173,8 +176,8 @@ export function audioCodecName(mime: string | undefined): string | null {
 }
 
 /** Languages in the order the native player should prefer them (Media3 preferred audio languages). */
-export function audioLanguageOrder(preferred: string | null, appLocale: string, manual?: string | null): string[] {
-  const order = [manual?.split(':')[0], preferred, ...(preferred ? ['en', appLocale] : [])].filter((x): x is string => !!x);
+export function audioLanguageOrder(preferred: string | null, appLocale: string, manual?: string | null, original?: string | null): string[] {
+  const order = [manual?.split(':')[0], original, preferred, ...(preferred ? ['en', appLocale] : [])].filter((x): x is string => !!x);
   return [...new Set(order)];
 }
 

@@ -165,6 +165,110 @@ same controls are in the player.
 rebuild the media item at the current position. There is a brief rebuffer, but the position is
 kept. Audio switches and style changes do not do this.
 
+## Smart source selection (ranking.ts, content.ts, orchestrator.ts)
+
+The order of concerns, and how each is enforced:
+
+1. **Right film / episode, not bonus material** (`checkContent`). The requested title is removed
+   from the text first, so a film *called* "The Interview" or "Extras" is safe.
+   - Featurettes, behind the scenes, making-of, deleted scenes, interviews, bonus/special
+     features, gag reels, trailers, promos → excluded (`not-main-content`). "Sample" only when
+     the size also says it is a clip (< 400 MB).
+   - Series: a file declaring another episode or season (S01E04, 1x04, S02 pack) → excluded
+     (`wrong-episode`); multi-episode files and the right season's pack are kept.
+   - A version *described as* a commentary → −90, so it never wins on resolution or bitrate.
+     "Film + commentary track" (`+ Commentary`, `with commentary`, a track list such as
+     `English | English (Commentary)`) is the main film and is not penalised; the audio choice
+     skips the commentary track.
+   - A different year (beyond ±1) → −70: probably another film of the same name.
+2. **Plays on this device** (eligibility, hard). Codec, container, source kind as before, plus:
+   - Android reports its own decoder list (`codecsAuthoritative`), so a codec it lacks is
+     excluded instead of "uncertain".
+   - `maxDecode`: the largest picture each codec decodes **in hardware** (software decoders
+     count up to 720p). Above it → excluded (`beyond-decoder`).
+   - `hdrTypes`: Dolby Vision on a display/decoder without it, and no HDR10 named → −40
+     (profile 5 files show wrong colours).
+   - Soundtracks the box can't play (see Audio) → −30.
+   - webOS: the TV's `<video>` doesn't publish decoder limits, so these checks are skipped
+     there; MKV/HEVC stay "uncertain" as before.
+3. **Original / preferred audio.** `expectedContent` takes the film's original language from the
+   metadata's `language` field (first listed), only when stated. Ranking gives the
+   language bonus to sources declaring it; the track choice plays it first (reason `original`),
+   then the preferred language, English, etc. If the viewer chose Greek, Greek comes first.
+   A hand pick always wins.
+4. **Measured stability and connection.**
+   - Each source's rebuffering is measured while it plays (stops ≥ 1 s, not within 5 s of the
+     start or 4 s of a seek) and kept for 7 days (`playback-stability`); rank −12 per stop
+     per 10 minutes, decaying like failures.
+   - Media3's bandwidth meter measures the real download speed; it is kept smoothed
+     (`playback-network`, used for 24 h). A source's bitrate is its size ÷ the film's runtime.
+     Above 90 % of the measured speed → −60; above 70 % → −20. With no measurement
+     (webOS, or before the first playback) nothing is assumed.
+5. **Picture quality**, then HDR and audio quality, as before.
+
+**During playback** (`orchestrator`): 3 stops or 25 s of buffering within 3 minutes count as
+unstable. Then, and only if an untried version needs less (lower resolution or a file < 70 % of
+the size), Smart Play switches to it from the same position (`unstable`): at most twice per
+film and not within 10 minutes of the last switch. Stable playback is never switched for a higher
+resolution. The 30 s continuous-stall and error recoveries are unchanged. A switch reloads
+the player (a short "Switching…" moment); it is not seamless on either platform.
+
+**Fast start** (`fetchStreamsEarly`): once one addon has answered with sources, the others get
+2 s more; later answers are added as fallbacks and never cause a switch on their own. Each
+request keeps its 15 s timeout and is cancelled when playback is left.
+
+**Buffers** (Android): the per-tier `DefaultLoadControl` is unchanged; a low-RAM box
+(`isLowRamDevice` or memory class < 128 MB) now always gets the small buffer.
+
+### Measurements (this machine, simulated engine; `node scripts/bench-selection.mjs`)
+
+| | Before | After |
+| --- | --- | --- |
+| Ranking 150 sources (median) | 0.04–0.07 ms | 0.15 ms |
+| Play → started, one addon at 300 ms (simulated player) | 1003 ms | 1003 ms |
+| Sources ready, addons answering at 0.3 s and 6 s | 6002 ms | 2303 ms |
+| App start / input latency (`test/perf/run.mjs`, low-end profile) | 1335 ms / 39 ms | 1100 ms / 42 ms (within run-to-run noise) |
+
+Not measured here (needs the devices): time to first frame and audible audio on the TV,
+rebuffering frequency and memory/CPU during real playback. The player reports
+`stats.startupMs`, `bufferingEvents`, `bufferingMs` and `recoveries` per session for that.
+
+### Which source is chosen (`node scripts/bench-selection.mjs --scenarios`)
+
+Before:
+
+| # | Scenario | Expected | Chosen | |
+| --- | --- | --- | --- | --- |
+| 1 | Several resolutions, all fine | 2160p | 2160p | ✔ |
+| 2 | 4K that kept buffering vs stable 1080p | 1080p | 2160p | ✘ |
+| 3 | Director's commentary version vs normal | 1080p | 2160p | ✘ |
+| 3b | Bonus features vs the film | 720p | 1080p | ✘ |
+| 3c | Film whose file also carries a commentary track (main film) | 2160p | 2160p | ✔ |
+| 3d | Another film with the same name (remake year) | 1080p | 2160p | ✘ |
+| 3e | Series: wrong episode file | 720p | 1080p | ✘ |
+| 7 | Unsupported video codec (AV1 on a box without it) | 1080p | 2160p | ✘ |
+| 8 | Bitrate above the measured connection (60 GB remux, 25 Mbit/s) | 1080p | 2160p | ✘ |
+| 11 | Box that cannot decode 4K HEVC in hardware | 1080p | 2160p | ✘ |
+| 11b | Dolby Vision-only file on a TV without Dolby Vision | 2160p HDR10 | 2160p DV | ✘ |
+| 12 | LG webOS browser player: MKV/HEVC uncertain, MP4 sure | 1080p | 1080p | ✔ |
+
+After:
+
+| # | Scenario | Expected | Chosen | |
+| --- | --- | --- | --- | --- |
+| 1 | Several resolutions, all fine | 2160p | 2160p | ✔ |
+| 2 | 4K that kept buffering vs stable 1080p | 1080p | 1080p | ✔ |
+| 3 | Director's commentary version vs normal | 1080p | 1080p | ✔ |
+| 3b | Bonus features vs the film | 720p | 720p | ✔ |
+| 3c | Film whose file also carries a commentary track (main film) | 2160p | 2160p | ✔ |
+| 3d | Another film with the same name (remake year) | 1080p | 1080p | ✔ |
+| 3e | Series: wrong episode file | 720p | 720p | ✔ |
+| 7 | Unsupported video codec (AV1 on a box without it) | 1080p | 1080p | ✔ |
+| 8 | Bitrate above the measured connection (60 GB remux, 25 Mbit/s) | 1080p | 1080p | ✔ |
+| 11 | Box that cannot decode 4K HEVC in hardware | 1080p | 1080p | ✔ |
+| 11b | Dolby Vision-only file on a TV without Dolby Vision | 2160p HDR10 | 2160p HDR10 | ✔ |
+| 12 | LG webOS browser player: MKV/HEVC uncertain, MP4 sure | 1080p | 1080p | ✔ |
+
 ## Subtitles: finding ones that fit (`playback/subtitles/`)
 
 - Requests to subtitle addons carry the stream's `videoHash`, exact `videoSize` and `filename`, so

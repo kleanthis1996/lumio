@@ -3,6 +3,8 @@ package app.lumio.tv.playback
 // NOT YET BUILT OR TESTED: written without an Android SDK. See android/README.md.
 
 import android.content.Context
+import android.app.ActivityManager
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
@@ -26,6 +28,7 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
@@ -39,7 +42,8 @@ data class LoadRequest(val requestId: String, val url: String, val hls: Boolean,
 interface PlayerListener {
     fun onLoaded(requestId: String, durationSec: Double)
     fun onLoadError(requestId: String, kind: String, message: String)
-    fun onState(status: String, position: Double, duration: Double, buffered: Double, volume: Float, muted: Boolean)
+    /** `throughputBps`: the bandwidth meter's measured estimate (0 before anything was measured). */
+    fun onState(status: String, position: Double, duration: Double, buffered: Double, volume: Float, muted: Boolean, throughputBps: Long)
     fun onError(kind: String, message: String, recoverable: Boolean)
     fun onAudioTracks(tracks: JSONArray)
 }
@@ -58,6 +62,7 @@ interface PlayerListener {
  *
  * Only direct HTTP(S) and HLS are supported. There is no torrent engine in this app.
  */
+@OptIn(UnstableApi::class) // bandwidth meter, audio capabilities, decoder fallback
 class Media3Player(
     private val context: Context,
     private val surface: SurfaceView,
@@ -98,12 +103,25 @@ class Media3Player(
         }
     }
 
+    /** Measures real download speed while sources load; reported to Smart Play (never estimated by LUMIO). */
+    private val bandwidthMeter: DefaultBandwidthMeter by lazy { DefaultBandwidthMeter.getSingletonInstance(context) }
+
+    /** The box's memory decides the buffer: a low-RAM box gets the small one whatever the UI tier says. */
+    private fun bufferTier(): String {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        return when {
+            am?.isLowRamDevice == true || (am?.memoryClass ?: 256) < 128 -> "low"
+            else -> tier
+        }
+    }
+
     private fun obtainPlayer(): ExoPlayer = player ?: run {
         val renderers = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
         ExoPlayer.Builder(context, renderers)
-            .setLoadControl(loadControlFor(tier))
+            .setBandwidthMeter(bandwidthMeter)
+            .setLoadControl(loadControlFor(bufferTier()))
             .build()
             .also {
                 it.addListener(this)
@@ -123,7 +141,6 @@ class Media3Player(
      * Audio formats this box can really play: its own decoders, or pass-through to the TV /
      * soundbar over HDMI (what Media3 itself uses). TrueHD and DTS are often neither.
      */
-    @OptIn(UnstableApi::class)
     @Suppress("DEPRECATION") // 3-argument form exists in Media3 1.2+ (this app uses 1.5.1)
     private fun audioCodecs(decoders: Set<String>): JSONArray {
         val pass = try {
@@ -161,9 +178,61 @@ class Media3Player(
             .put("containers", JSONArray(listOf("mp4", "mkv", "webm", "ts", "m3u8", "mov")))
             .put("uncertainContainers", JSONArray(listOf("avi")))
             .put("videoCodecs", codecs)
+            // From the device's own decoder list: a codec missing here is truly missing.
+            .put("codecsAuthoritative", true)
+            .put("maxDecode", maxDecode())
+            .put("hdrTypes", hdrTypes())
             .put("audioCodecs", audioCodecs(decoders))
             .put("hdr", displaySupportsHdr())
             .put("subtitles", true)
+    }
+
+    /**
+     * Largest picture each codec decodes in *hardware* (height). Software decoders are counted
+     * only up to 720p: a TV box decoding 4K HEVC in software stutters.
+     */
+    private fun maxDecode(): JSONObject {
+        val out = JSONObject()
+        val infos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+        for ((mime, key) in listOf("video/avc" to "h264", "video/hevc" to "hevc", "video/av01" to "av1", "video/x-vnd.on2.vp9" to "vp9")) {
+            var best = 0
+            for (info in infos) {
+                val type = info.supportedTypes.firstOrNull { it.equals(mime, ignoreCase = true) } ?: continue
+                val caps = try { info.getCapabilitiesForType(type).videoCapabilities } catch (_: Throwable) { null } ?: continue
+                val height = when {
+                    caps.isSizeSupported(3840, 2160) -> 2160
+                    caps.isSizeSupported(2560, 1440) -> 1440
+                    caps.isSizeSupported(1920, 1080) -> 1080
+                    caps.isSizeSupported(1280, 720) -> 720
+                    else -> 480
+                }
+                best = maxOf(best, if (isHardware(info)) height else minOf(height, 720))
+            }
+            if (best > 0) out.put(key, best)
+        }
+        return out
+    }
+
+    private fun isHardware(info: MediaCodecInfo): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.isHardwareAccelerated
+        else !info.name.lowercase().let { it.startsWith("omx.google.") || it.startsWith("c2.android.") || it.contains(".sw.") }
+
+    /** HDR formats the display reports; Dolby Vision only if a Dolby Vision decoder exists too. */
+    private fun hdrTypes(): JSONArray {
+        val out = JSONArray()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return out
+        @Suppress("DEPRECATION")
+        val display = (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
+        @Suppress("DEPRECATION")
+        val types = display.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
+        val dvDecoder = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { i -> !i.isEncoder && i.supportedTypes.any { it.equals("video/dolby-vision", true) } }
+        for (t in types) when (t) {
+            android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 -> out.put("hdr10")
+            android.view.Display.HdrCapabilities.HDR_TYPE_HLG -> out.put("hlg")
+            android.view.Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS -> out.put("hdr10plus")
+            android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> if (dvDecoder) out.put("dv")
+        }
+        return out
     }
 
     private fun displaySupportsHdr(): Boolean {
@@ -437,7 +506,7 @@ class Media3Player(
             Player.STATE_ENDED -> "ended"
             else -> "idle"
         }
-        listener?.onState(status, p.currentPosition / 1000.0, durationSec(p), p.bufferedPosition / 1000.0, volume, muted)
+        listener?.onState(status, p.currentPosition / 1000.0, durationSec(p), p.bufferedPosition / 1000.0, volume, muted, bandwidthMeter.bitrateEstimate)
     }
 
     private fun durationSec(p: ExoPlayer): Double = if (p.duration == C.TIME_UNSET) 0.0 else p.duration / 1000.0

@@ -64,6 +64,12 @@ export interface PlaybackCapabilities {
   /** Containers that may or may not play (e.g. MKV in Chromium). */
   uncertainContainers: Exclude<Container, null>[];
   videoCodecs: Exclude<VideoCodec, null>[];
+  /** True when `videoCodecs` is the device's own decoder list (native), so a missing codec is truly missing. */
+  codecsAuthoritative?: boolean;
+  /** Highest resolution (picture height) decoded in hardware, per codec; absent = unknown. */
+  maxDecode?: Partial<Record<Exclude<VideoCodec, null>, number>>;
+  /** HDR formats the display and decoder handle (hdr10, hlg, hdr10plus, dv); absent = unknown. */
+  hdrTypes?: string[];
   /** Audio formats the device can play (decoder or HDMI pass-through); absent = unknown. */
   audioCodecs?: string[];
   hdr: boolean;
@@ -80,6 +86,8 @@ export type PlaybackErrorKind =
   | 'unsupported-format'
   | 'decode'
   | 'timeout'
+  /** Plays, but keeps stopping to buffer (measured). */
+  | 'unstable'
   | 'aborted'
   | 'unknown';
 
@@ -124,6 +132,8 @@ export interface AudioTrack {
 
 export interface EngineState {
   status: 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'buffering' | 'ended' | 'error';
+  /** Download speed measured by the player (bits/s), when it can measure it (Media3). */
+  throughputBps?: number;
   position: number;
   duration: number;
   buffered: number;
@@ -189,10 +199,22 @@ export interface PlaybackAttempt {
   error?: { kind: PlaybackErrorKind; message: string };
 }
 
+/** What the viewer asked for, to check each source against (all optional; only what metadata gives). */
+export interface ExpectedContent {
+  title?: string;
+  year?: number;
+  season?: number;
+  episode?: number;
+  runtimeSec?: number;
+  /** The film's original language (ISO 639-1), when the metadata states it. */
+  originalLanguage?: string;
+}
+
 export interface PlaybackRequest {
   type: string;
   metaId: string;
   videoId: string;
+  expected?: ExpectedContent;
   startPosition?: number;
   previousBingeGroup?: string;
   /** Force a specific candidate (Advanced Sources). */
@@ -223,7 +245,21 @@ export interface PlaybackSessionState {
   stats: PlaybackStats;
 }
 
-export type IneligibleCode = 'needs-native-torrent' | 'external' | 'youtube' | 'usenet' | 'unsupported-kind' | 'not-web-ready' | 'unsupported-container' | 'unsupported-codec';
+export type IneligibleCode =
+  | 'needs-native-torrent'
+  | 'external'
+  | 'youtube'
+  | 'usenet'
+  | 'unsupported-kind'
+  | 'not-web-ready'
+  | 'unsupported-container'
+  | 'unsupported-codec'
+  /** Bonus material (featurettes, interviews, deleted scenes, trailers, samples…), not the film. */
+  | 'not-main-content'
+  /** A series file for another episode or season. */
+  | 'wrong-episode'
+  /** Above what this device decodes in hardware for that codec. */
+  | 'beyond-decoder';
 
 export interface IneligibleReason {
   code: IneligibleCode;

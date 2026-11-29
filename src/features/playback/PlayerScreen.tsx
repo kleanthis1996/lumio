@@ -8,6 +8,7 @@ import { useBackHandler } from '../../hooks/useNav';
 import { useActiveAddons, useMeta } from '../../hooks/useCatalog';
 import { languageLabel, useT } from '../../i18n';
 import { fetchSubtitles } from '../../integrations/stremio/subtitles/subtitles';
+import { expectedContent } from '../../playback/content';
 import type { Cue } from '../../playback/subtitles/cues';
 import { assessTiming, findFittingSubtitle, loadCues, rankSubtitles, scaleCues } from '../../playback/subtitles/discovery';
 import { SubtitleOverlay } from './SubtitleOverlay';
@@ -129,6 +130,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
     return { video: v, startAt: resume };
   }, [meta, requestedVideoId, fresh]);
   const next = useMemo(() => nextEpisode(meta, video), [meta, video]);
+  const expected = useMemo(() => expectedContent(meta, video), [meta, video]);
   const videoId = video?.id ?? meta.id;
 
   // Smart Play session lifecycle: start on mount, release everything on unmount.
@@ -136,7 +138,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
     setNowPlaying({ meta, video, nextVideo: next });
     engine.attach(surface.current);
     void orchestrator
-      .start({ type: meta.type, metaId: meta.id, videoId, startPosition: startAt, previousBingeGroup: bingeGroups.get(meta.id), forcedCandidateId: forcedSource, fresh })
+      .start({ type: meta.type, metaId: meta.id, videoId, expected, startPosition: startAt, previousBingeGroup: bingeGroups.get(meta.id), forcedCandidateId: forcedSource, fresh })
       .then((s) => {
         if (s.phase === 'active') {
           if (s.current?.candidate.bingeGroup) bingeGroups.set(meta.id, s.current.candidate.bingeGroup);
@@ -150,7 +152,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
       engine.attach(null);
       setNowPlaying(null);
     };
-  }, [engine, orchestrator, meta, video, next, videoId, startAt, forcedSource, fresh]);
+  }, [engine, orchestrator, meta, video, next, videoId, startAt, forcedSource, fresh, expected]);
 
   // After an automatic recovery the new source is ready but paused: resume playback.
   const recovering = session.phase === 'recovering';
@@ -344,9 +346,12 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
   const canSwitchAudio = tracks.length > 1 && engine.canSwitchAudio();
   const manualAudio = libraryStore.use((s) => s.audioChoice[meta.id] ?? null);
   const preferredAudio = preferredAudioLanguage(audioPref);
+  // The film's original soundtrack comes first when the metadata states its language — unless
+  // the viewer chose Greek, which then means a Greek soundtrack where one exists.
+  const originalAudio = audioPref === 'el' ? null : expected.originalLanguage ?? null;
   useEffect(() => {
-    engine.setAudioPreferences?.(audioLanguageOrder(preferredAudio, tr.locale, manualAudio));
-  }, [engine, preferredAudio, manualAudio, tr.locale]);
+    engine.setAudioPreferences?.(audioLanguageOrder(preferredAudio, tr.locale, manualAudio, originalAudio));
+  }, [engine, preferredAudio, manualAudio, tr.locale, originalAudio]);
   // A preference changed while watching is an explicit wish: it replaces this title's hand pick.
   const lastAudioPref = useRef(audioPref);
   useEffect(() => {
@@ -356,8 +361,8 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
   }, [audioPref, meta.id]);
   const wantDescription = preferencesStore.use((s) => s.audio.description);
   const audioDecision = useMemo(
-    () => chooseAudioTrack(tracks, { preferred: preferredAudio, manual: manualAudio, appLocale: tr.locale, wantDescription }),
-    [tracks, preferredAudio, manualAudio, tr.locale, wantDescription],
+    () => chooseAudioTrack(tracks, { preferred: preferredAudio, manual: manualAudio, appLocale: tr.locale, wantDescription, original: originalAudio }),
+    [tracks, preferredAudio, manualAudio, tr.locale, wantDescription, originalAudio],
   );
   const attempted = useRef<string | null>(null);
   const announced = useRef<string | null>(null);
@@ -370,7 +375,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
       attempted.current = key;
       engine.setAudioTrack(audioDecision.track.id);
     }
-    const missing = preferredAudio && audioDecision.reason !== 'preferred' && audioDecision.reason !== 'manual' && tracks.some((x) => x.language) && !tracks.some((x) => toIso1(x.language) === preferredAudio && isRegularAudio(x, wantDescription));
+    const missing = preferredAudio && audioDecision.reason !== 'preferred' && audioDecision.reason !== 'manual' && audioDecision.reason !== 'original' && tracks.some((x) => x.language) && !tracks.some((x) => toIso1(x.language) === preferredAudio && isRegularAudio(x, wantDescription));
     const noteKey = `${sourceId}|${audioPref}`;
     if (missing && announced.current !== noteKey) {
       announced.current = noteKey;
@@ -559,7 +564,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
           <ErrorState title={t('player.cannotPlay')} message={session.error?.message} />
           {advanced && session.addonErrors.length ? <p className="player__status">{session.addonErrors.map((e) => `${e.addonName}: ${e.message}`).join(' · ')}</p> : null}
           <div className="player__failure-actions" data-nav-row="failure">
-            <Button variant="primary" icon="refresh" autoFocus navId="player:retry" onClick={() => void orchestrator.start({ type: meta.type, metaId: meta.id, videoId, startPosition: startAt }).then((s) => s.phase === 'active' && engine.play())}>
+            <Button variant="primary" icon="refresh" autoFocus navId="player:retry" onClick={() => void orchestrator.start({ type: meta.type, metaId: meta.id, videoId, expected, startPosition: startAt }).then((s) => s.phase === 'active' && engine.play())}>
               {t('common.tryAgain')}
             </Button>
             {advanced && session.candidates.length ? (
@@ -685,7 +690,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
                   preferred: preferredAudio ? languageLabel(preferredAudio, tr) : t('settings.language.original'),
                   playing: playingAudio?.language ? languageLabel(playingAudio.language, tr) : t('player.audioTrackN', { n: tracks.indexOf(playingAudio!) + 1 }),
                 })}
-                {manualAudio ? ` ${t('player.audioChosenHere')}` : ''}
+                {manualAudio ? ` ${t('player.audioChosenHere')}` : audioDecision.reason === 'original' && playingAudio === audioDecision.track ? ` ${t('player.audioOriginalNote')}` : ''}
               </p>
             ) : null}
             {canSwitchAudio ? (

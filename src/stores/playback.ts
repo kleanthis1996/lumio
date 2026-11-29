@@ -1,12 +1,12 @@
-import { fetchStreams } from '../integrations/stremio/streams/streams';
+import { fetchStreamsEarly } from '../integrations/stremio/streams/streams';
 import type { MetaDetail, Video } from '../integrations/stremio/types';
 import { HtmlVideoEngine } from '../playback/engines/htmlVideoEngine';
 import { MockPlaybackEngine } from '../playback/engines/mockEngine';
 import { RoutingEngine } from '../playback/engines/routingEngine';
 import { detectNativeBridge, NativeBridgeEngine } from '../playback/engines/nativeBridgeEngine';
 import type { PlaybackEngine } from '../playback/types';
-import { PlaybackOrchestrator, type FailureHistory } from '../playback/orchestrator';
-import type { FailureRecord } from '../playback/ranking';
+import { PlaybackOrchestrator, type FailureHistory, type StabilityHistory } from '../playback/orchestrator';
+import type { FailureRecord, StabilityRecord } from '../playback/ranking';
 import type { EngineState, PlaybackSessionState } from '../playback/types';
 import { INITIAL_ENGINE_STATE } from '../playback/engines/base';
 import { addonStore } from './addons';
@@ -67,8 +67,81 @@ const persistedHistory: FailureHistory = {
 
 export const failureSnapshot = () => historyStore.getState().records;
 
+/* ---------------------------------------------------------------- measured stability (persisted) */
+
+const stabilityStore = createStore<{ records: Record<string, StabilityRecord> }>(
+  { records: {} },
+  {
+    persist: {
+      key: 'playback-stability',
+      version: 1,
+      pick: (s) => s,
+      restore: (raw) => {
+        if (!is.record(raw) || !is.record(raw.records)) return null;
+        const records: Record<string, StabilityRecord> = {};
+        const cutoff = Date.now() - 7 * 24 * 3600_000;
+        for (const [k, v] of Object.entries(raw.records)) {
+          if (is.record(v) && is.number(v.rebuffers) && is.number(v.bufferingMs) && is.number(v.playedMs) && is.number(v.lastAt) && v.lastAt > cutoff)
+            records[k] = { rebuffers: v.rebuffers, bufferingMs: v.bufferingMs, playedMs: v.playedMs, lastAt: v.lastAt };
+        }
+        return { records };
+      },
+    },
+  },
+);
+
+const persistedStability: StabilityHistory = {
+  snapshot: () => stabilityStore.getState().records,
+  record(id, sample) {
+    stabilityStore.setState((s) => {
+      const prev = s.records[id];
+      // Older sessions count less, so a source that has recovered is trusted again.
+      const keep = prev ? 0.5 : 0;
+      const next: StabilityRecord = {
+        rebuffers: (prev?.rebuffers ?? 0) * keep + sample.rebuffers,
+        bufferingMs: (prev?.bufferingMs ?? 0) * keep + sample.bufferingMs,
+        playedMs: (prev?.playedMs ?? 0) * keep + sample.playedMs,
+        lastAt: Date.now(),
+      };
+      const entries = Object.entries({ ...s.records, [id]: next });
+      return { records: Object.fromEntries(entries.sort((a, b) => b[1].lastAt - a[1].lastAt).slice(0, 300)) };
+    });
+  },
+};
+
+/* ---------------------------------------------------------------- measured connection speed (persisted) */
+
+/** Download speed the player measured (Media3 bandwidth meter), smoothed. Only real measurements. */
+const networkStore = createStore<{ throughputBps: number; measuredAt: number }>(
+  { throughputBps: 0, measuredAt: 0 },
+  {
+    persist: {
+      key: 'playback-network',
+      version: 1,
+      pick: (s) => s,
+      restore: (raw) => (is.record(raw) && is.number(raw.throughputBps) && is.number(raw.measuredAt) ? { throughputBps: raw.throughputBps, measuredAt: raw.measuredAt } : null),
+    },
+  },
+);
+
+export function recordThroughput(bps: number, now = Date.now()) {
+  if (!(bps > 0) || !Number.isFinite(bps)) return;
+  const prev = networkStore.getState();
+  // Write at most every 10 s; smooth so one fast/slow moment doesn't decide.
+  if (prev.measuredAt && now - prev.measuredAt < 10_000) return;
+  const fresh = !prev.throughputBps || now - prev.measuredAt > 6 * 3600_000;
+  networkStore.setState({ throughputBps: fresh ? bps : prev.throughputBps * 0.6 + bps * 0.4, measuredAt: now });
+}
+
+/** The measured speed, if measured in the last 24 hours (the network may have changed since). */
+export function measuredThroughput(now = Date.now()): number | undefined {
+  const n = networkStore.getState();
+  return n.throughputBps > 0 && now - n.measuredAt < 24 * 3600_000 ? n.throughputBps : undefined;
+}
+
 export function clearPlaybackHistory() {
   historyStore.setState({ records: {} });
+  stabilityStore.setState({ records: {} });
 }
 
 /* ---------------------------------------------------------------- player store */
@@ -106,7 +179,9 @@ export function getPlayback() {
     orchestrator = new PlaybackOrchestrator({
       engine,
       history: persistedHistory,
-      fetchStreams: (req, signal) => fetchStreams(addonStore.getState().active, req.type, req.videoId, req.fresh ? { signal, cacheTtlMs: 0 } : { signal }),
+      stability: persistedStability,
+      // Starts once one addon has sources and the others had 2 s more; later answers become fallbacks.
+      fetchStreams: (req, signal) => fetchStreamsEarly(addonStore.getState().active, req.type, req.videoId, req.fresh ? { signal, cacheTtlMs: 0 } : { signal }),
       preferences: () => {
         const p = preferencesStore.getState().playback;
         const prefs = preferencesStore.getState();
@@ -116,10 +191,17 @@ export function getPlayback() {
           hideNotWebReady: p.hideNotWebReady,
           maxAttempts: p.maxAttempts,
           preferredAudio: preferredAudioLanguage(prefs.audio.language),
+          originalFirst: prefs.audio.language !== 'el',
+          throughputBps: measuredThroughput(),
         };
       },
     });
-    unsubscribers.push(engine.subscribe((s) => playerStore.setState({ engine: s })));
+    unsubscribers.push(
+      engine.subscribe((s) => {
+        playerStore.setState({ engine: s });
+        if (s.throughputBps && s.status === 'playing') recordThroughput(s.throughputBps);
+      }),
+    );
     unsubscribers.push(orchestrator.subscribe((s) => playerStore.setState({ session: s })));
   }
   return { engine, orchestrator };

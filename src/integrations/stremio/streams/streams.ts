@@ -51,23 +51,53 @@ export function streamAddons(addons: AddonDescriptor[], type: string, videoId: s
   return addons.filter((a) => supportsResource(a.manifest, 'stream', type, videoId));
 }
 
+function fetchOne(addon: AddonDescriptor, type: string, videoId: string, options: RequestOptions): Promise<AddonStreams> {
+  return resolveTransport(addon.transportUrl)
+    .resource('stream', type, videoId, undefined, { timeoutMs: 15_000, cacheTtlMs: 60_000, ...options })
+    .then(
+      (raw) => ({ addonId: addon.manifest.id, addonName: addon.manifest.name, streams: sanitizeStreams(raw) }),
+      (error) => ({ addonId: addon.manifest.id, addonName: addon.manifest.name, streams: [], error: userMessage(error) }),
+    );
+}
+
 /** Request streams from every capable addon in parallel. Per-addon failures are reported, not thrown. */
 export async function fetchStreams(addons: AddonDescriptor[], type: string, videoId: string, options: RequestOptions = {}): Promise<AddonStreams[]> {
-  const capable = streamAddons(addons, type, videoId);
-  const settled = await Promise.allSettled(
-    capable.map(async (addon) => {
-      const raw = await resolveTransport(addon.transportUrl).resource('stream', type, videoId, undefined, {
-        timeoutMs: 15_000,
-        cacheTtlMs: 60_000,
-        ...options,
-      });
-      return sanitizeStreams(raw);
-    }),
-  );
-  return settled.map((r, i) => ({
-    addonId: capable[i].manifest.id,
-    addonName: capable[i].manifest.name,
-    streams: r.status === 'fulfilled' ? r.value : [],
-    error: r.status === 'rejected' ? userMessage(r.reason) : undefined,
-  }));
+  return Promise.all(streamAddons(addons, type, videoId).map((addon) => fetchOne(addon, type, videoId, options)));
+}
+
+/**
+ * Like fetchStreams, but does not wait for the slowest addon: once one addon has answered with
+ * sources, the others get `graceMs` more; whatever arrives later comes in `late` (Smart Play
+ * adds it as fallbacks). Every request keeps its own timeout and is cancelled with the signal.
+ */
+export function fetchStreamsEarly(
+  addons: AddonDescriptor[],
+  type: string,
+  videoId: string,
+  options: RequestOptions & { graceMs?: number } = {},
+): Promise<{ results: AddonStreams[]; late?: Promise<AddonStreams[]> }> {
+  const { graceMs = 2000, ...request } = options;
+  const pending = streamAddons(addons, type, videoId).map((addon) => fetchOne(addon, type, videoId, request));
+  const all = Promise.all(pending);
+  if (pending.length <= 1) return all.then((results) => ({ results }));
+  return new Promise((resolve) => {
+    const done: (AddonStreams | undefined)[] = pending.map(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    const finish = (complete: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      const results = done.filter((r): r is AddonStreams => !!r);
+      resolve(complete ? { results } : { results, late: all });
+    };
+    pending.forEach((p, i) =>
+      p.then((r) => {
+        done[i] = r;
+        if (done.every(Boolean)) finish(true);
+        else if (r.streams.length && !timer) timer = setTimeout(() => finish(false), graceMs);
+      }),
+    );
+    request.signal?.addEventListener('abort', () => finish(false), { once: true });
+  });
 }

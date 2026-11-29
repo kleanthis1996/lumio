@@ -74,6 +74,12 @@ export function reasonText(reason: IneligibleReason, tr: Pick<Translator, 't'> =
       return tr.t('reason.container', { value: (reason.value ?? '').toUpperCase() });
     case 'unsupported-codec':
       return tr.t('reason.codec', { value: (reason.value ?? '').toUpperCase() });
+    case 'not-main-content':
+      return tr.t('reason.notMainContent');
+    case 'wrong-episode':
+      return tr.t('reason.wrongEpisode', { value: reason.value ?? '' });
+    case 'beyond-decoder':
+      return tr.t('reason.beyondDecoder', { value: reason.value ?? '' });
     default:
       return tr.t('reason.kind', { value: (reason.value ?? '').toUpperCase() });
   }

@@ -216,9 +216,10 @@ class LumioBridge(
     override fun onLoadError(requestId: String, kind: String, message: String) =
         emit(JSONObject().put("type", "loadError").put("requestId", requestId).put("kind", kind).put("message", message))
 
-    override fun onState(status: String, position: Double, duration: Double, buffered: Double, volume: Float, muted: Boolean) =
+    override fun onState(status: String, position: Double, duration: Double, buffered: Double, volume: Float, muted: Boolean, throughputBps: Long) =
         emit(JSONObject().put("type", "state").put("status", status).put("position", position)
-            .put("duration", duration).put("buffered", buffered).put("volume", volume.toDouble()).put("muted", muted))
+            .put("duration", duration).put("buffered", buffered).put("volume", volume.toDouble()).put("muted", muted)
+            .apply { if (throughputBps > 0) put("throughput", throughputBps) })
 
     override fun onError(kind: String, message: String, recoverable: Boolean) =
         emit(JSONObject().put("type", "error").put("kind", kind).put("message", message).put("recoverable", recoverable))

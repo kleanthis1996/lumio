@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import type { AddonStreams } from '../integrations/stremio/types';
 import { normalizeCandidates } from './normalize';
-import { attemptOrder, rankCandidates, type FailureRecord, type RankingPreferences } from './ranking';
+import { attemptOrder, rankCandidates, type FailureRecord, type RankingPreferences, type StabilityRecord } from './ranking';
 import {
   PlaybackError,
   type EngineState,
@@ -39,9 +39,25 @@ export class InMemoryFailureHistory implements FailureHistory {
   }
 }
 
+/** Measured playback health per source, kept between sessions (rebuffering, time played). */
+export interface StabilityHistory {
+  snapshot(): Record<string, StabilityRecord>;
+  record(candidateId: string, sample: { rebuffers: number; bufferingMs: number; playedMs: number }): void;
+}
+
+/**
+ * Streams from the addons. `late` (optional) carries results of addons that answered after
+ * playback could already start: they are added as fallbacks, never switched to on their own.
+ */
+export type StreamFetch = AddonStreams[] | { results: AddonStreams[]; late?: Promise<AddonStreams[]> };
+
+/** Rebuffering that counts as "unstable": within this window, this many stops or this much buffering. */
+export const UNSTABLE = { windowMs: 180_000, rebuffers: 3, bufferingMs: 25_000, minGapBetweenSwitchesMs: 600_000, maxSwitchesPerSession: 2 };
+
 export interface OrchestratorDeps {
   engine: PlaybackEngine;
-  fetchStreams: (request: PlaybackRequest, signal: AbortSignal) => Promise<AddonStreams[]>;
+  fetchStreams: (request: PlaybackRequest, signal: AbortSignal) => Promise<StreamFetch>;
+  stability?: StabilityHistory;
   history: FailureHistory;
   preferences: () => RankingPreferences & { maxAttempts: number };
   /** Max time for one candidate to start. */
@@ -73,6 +89,8 @@ export function describeFailure(kind: PlaybackErrorKind): string {
       return t('playback.fail.decode');
     case 'timeout':
       return t('playback.fail.timeout');
+    case 'unstable':
+      return t('playback.fail.unstable');
     case 'aborted':
       return t('playback.fail.aborted');
     default:
@@ -100,9 +118,20 @@ export class PlaybackOrchestrator {
   private stallTimer?: ReturnType<typeof setTimeout>;
   private unsubscribeEngine: () => void;
   private lastPosition = 0;
+  /** Health of the source playing now (measured): rebuffers after start, excluding seeks. */
+  private health = { id: '', activeAt: 0, lastTick: 0, lastPos: 0, seekAt: 0, rebufferAt: 0, rebuffers: [] as { at: number; ms: number }[], bufferingMs: 0, playedMs: 0 };
+  private stabilitySwitches = 0;
+  private lastStabilitySwitchAt = 0;
 
   constructor(deps: OrchestratorDeps) {
-    this.deps = { attemptTimeoutMs: 20_000, stallTimeoutMs: 30_000, maxTotalAttempts: 6, now: Date.now, ...deps };
+    this.deps = {
+      attemptTimeoutMs: 20_000,
+      stallTimeoutMs: 30_000,
+      maxTotalAttempts: 6,
+      now: Date.now,
+      stability: { snapshot: () => ({}), record: () => undefined },
+      ...deps,
+    };
     this.unsubscribeEngine = this.deps.engine.subscribe((s) => this.onEngineState(s));
   }
 
@@ -138,6 +167,7 @@ export class PlaybackOrchestrator {
   }
 
   cancel() {
+    this.flushHealth();
     this.controller?.abort();
     this.clearStall();
     this.deps.engine.unload();
@@ -145,6 +175,7 @@ export class PlaybackOrchestrator {
   }
 
   reset() {
+    this.flushHealth();
     this.controller?.abort();
     this.clearStall();
     this.state = IDLE;
@@ -158,7 +189,12 @@ export class PlaybackOrchestrator {
     const ranked = rankCandidates(
       this.state.candidates.map((c) => c.candidate),
       (c) => engine.capabilitiesFor?.(c.source.kind) ?? engine.capabilities,
-      { ...prefs, previousBingeGroup: this.state.request?.previousBingeGroup ?? prefs.previousBingeGroup },
+      {
+        ...prefs,
+        previousBingeGroup: this.state.request?.previousBingeGroup ?? prefs.previousBingeGroup,
+        expected: this.state.request?.expected ?? prefs.expected,
+        stability: { ...this.deps.stability.snapshot(), ...prefs.stability },
+      },
       this.deps.history.snapshot(),
       undefined,
       this.deps.now(),
@@ -173,14 +209,20 @@ export class PlaybackOrchestrator {
     const controller = new AbortController();
     this.controller = controller;
     const { signal } = controller;
+    this.flushHealth();
     this.attempted = new Set();
+    this.stabilitySwitches = 0;
+    this.lastStabilitySwitchAt = 0;
     this.startedAt = this.deps.now();
     this.lastPosition = request.startPosition ?? 0;
     this.set({ ...IDLE, phase: 'resolving', request });
 
     let results: AddonStreams[];
+    let late: Promise<AddonStreams[]> | undefined;
     try {
-      results = preloaded ?? (await this.deps.fetchStreams(request, signal));
+      const fetched = preloaded ?? (await this.deps.fetchStreams(request, signal));
+      if (Array.isArray(fetched)) results = fetched;
+      else ({ results, late } = fetched);
     } catch {
       if (signal.aborted) return this.state;
       return this.fail('network', t('playback.fail.addons'));
@@ -201,7 +243,24 @@ export class PlaybackOrchestrator {
       const allTorrent = ranked.every((r) => r.eligibility.reasons.some((x) => x.code === 'needs-native-torrent'));
       return this.fail('no-eligible-streams', allTorrent ? t('playback.fail.torrentOnly') : describeFailure('no-eligible-streams'));
     }
+    if (late) void late.then((more) => !signal.aborted && this.addLateResults(more, results)).catch(() => undefined);
     return this.runAttempts(this.deps.preferences().maxAttempts, request.startPosition, signal);
+  }
+
+  /** Addons that answered after the start: their sources become fallbacks (no switch by themselves). */
+  private addLateResults(more: AddonStreams[], earlier: AddonStreams[]) {
+    const known = new Set(earlier.map((r) => r.addonId));
+    const fresh = more.filter((r) => !known.has(r.addonId));
+    if (!fresh.length) return;
+    const have = new Set(this.state.candidates.map((c) => c.candidate.id));
+    const added = normalizeCandidates([...earlier, ...fresh]).filter((c) => !have.has(c.id));
+    const addonErrors = [...this.state.addonErrors, ...fresh.filter((r) => r.error).map((r) => ({ addonName: r.addonName, message: r.error! }))];
+    if (!added.length) return this.set({ addonErrors });
+    this.set({ addonErrors, candidates: [...this.state.candidates, ...added.map((candidate) => ({ candidate, score: 0, breakdown: {}, eligibility: { eligible: true, reasons: [], uncertain: false } }))] });
+    const ranked = this.rerank();
+    if (this.state.request?.forcedCandidateId) return;
+    const inOrder = new Set(this.order.map((r) => r.candidate.id));
+    this.order = [...this.order, ...attemptOrder(ranked, Number.MAX_SAFE_INTEGER).filter((r) => !inOrder.has(r.candidate.id))];
   }
 
   /** Manually play one specific candidate (Advanced: manual source selection). */
@@ -244,6 +303,7 @@ export class PlaybackOrchestrator {
     if (this.state.phase !== 'active') return this.state;
     const current = this.state.current?.candidate.id;
     this.clearStall();
+    this.flushHealth();
     if (current) {
       this.deps.history.recordFailure(current);
       this.set({ attempts: [...this.state.attempts, { candidateId: current, label: this.state.current!.candidate.label, startedAt: this.deps.now(), endedAt: this.deps.now(), outcome: 'failed', error: { kind, message: describeFailure(kind) } }] });
@@ -310,6 +370,7 @@ export class PlaybackOrchestrator {
   private onEngineState(s: EngineState) {
     if (s.position > 0) this.lastPosition = s.position;
     if (this.state.phase !== 'active') return;
+    this.trackHealth(s);
     if (s.status === 'error') {
       const kind = s.error?.kind ?? 'unknown';
       if (s.error && !s.error.candidateSpecific) return;
@@ -326,6 +387,71 @@ export class PlaybackOrchestrator {
       this.stat({ bufferingMs: this.state.stats.bufferingMs + (this.deps.now() - this.bufferingSince) });
       this.clearStall();
     }
+  }
+
+  /* ---------------------------------------------------------------- measured stability */
+
+  private trackHealth(s: EngineState) {
+    const now = this.deps.now();
+    const h = this.health;
+    const id = this.state.current?.candidate.id ?? '';
+    if (h.id !== id) {
+      this.flushHealth();
+      Object.assign(h, { id, activeAt: now, lastTick: 0, lastPos: s.position, seekAt: 0, rebufferAt: 0, rebuffers: [], bufferingMs: 0, playedMs: 0 });
+    }
+    const elapsed = h.lastTick ? now - h.lastTick : 0;
+    if (h.lastTick) h.playedMs += Math.min(elapsed, 2000);
+    // A jump in position that playing time can't explain is a seek: buffering right after it is expected.
+    if (Math.abs(s.position - h.lastPos) > 5 + elapsed / 1000) h.seekAt = now;
+    h.lastPos = s.position;
+    h.lastTick = s.status === 'playing' ? now : 0;
+
+    if (s.status === 'buffering') {
+      if (!h.rebufferAt && now - h.activeAt > 5000 && now - h.seekAt > 4000) h.rebufferAt = now;
+    } else if (h.rebufferAt) {
+      const ms = now - h.rebufferAt;
+      h.rebufferAt = 0;
+      // Blips under a second aren't noticed by viewers and don't count.
+      if (ms >= 1000) {
+        h.rebuffers.push({ at: now - ms, ms });
+        h.bufferingMs += ms;
+        this.checkUnstable(now);
+      }
+    }
+  }
+
+  /** Several stops to buffer in a short time — not a one-off: switch to a lighter version if one exists. */
+  private checkUnstable(now: number) {
+    const h = this.health;
+    const recent = h.rebuffers.filter((r) => now - r.at <= UNSTABLE.windowMs);
+    const count = recent.length;
+    const ms = recent.reduce((sum, r) => sum + r.ms, 0);
+    if (count < UNSTABLE.rebuffers && ms < UNSTABLE.bufferingMs) return;
+    if (this.stabilitySwitches >= UNSTABLE.maxSwitchesPerSession) return;
+    if (this.lastStabilitySwitchAt && now - this.lastStabilitySwitchAt < UNSTABLE.minGapBetweenSwitchesMs) return;
+    if (!this.lighterAlternative()) return;
+    this.stabilitySwitches++;
+    this.lastStabilitySwitchAt = now;
+    void this.recover('unstable');
+  }
+
+  /** An untried, eligible version that needs less from the connection (lower resolution or a clearly smaller file). */
+  private lighterAlternative(): RankedCandidate | undefined {
+    const current = this.state.current?.candidate;
+    if (!current) return undefined;
+    const res = current.quality.resolution ?? 0;
+    const size = current.quality.sizeBytes ?? 0;
+    return this.order.find((r) => {
+      if (this.attempted.has(r.candidate.id)) return false;
+      const q = r.candidate.quality;
+      return (q.resolution !== null && res > 0 && q.resolution < res) || (size > 0 && q.sizeBytes !== null && q.sizeBytes < size * 0.7);
+    });
+  }
+
+  private flushHealth() {
+    const h = this.health;
+    if (h.id && (h.playedMs > 0 || h.rebuffers.length > 0)) this.deps.stability.record(h.id, { rebuffers: h.rebuffers.length, bufferingMs: h.bufferingMs, playedMs: h.playedMs });
+    Object.assign(h, { id: '', rebuffers: [], bufferingMs: 0, playedMs: 0, rebufferAt: 0, lastTick: 0 });
   }
 
   private clearStall() {

@@ -53,7 +53,7 @@ export interface NativeBridge {
 export type NativeEvent =
   | { type: 'loaded'; requestId: string; duration?: number }
   | { type: 'loadError'; requestId: string; kind: string; message?: string; recoverable?: boolean }
-  | { type: 'state'; status?: string; position?: number; duration?: number; buffered?: number; volume?: number; muted?: boolean }
+  | { type: 'state'; status?: string; position?: number; duration?: number; buffered?: number; volume?: number; muted?: boolean; throughput?: number }
   | { type: 'error'; kind: string; message?: string; recoverable?: boolean }
   | { type: 'tracks'; audio?: unknown[] };
 
@@ -104,10 +104,20 @@ export function parseCapabilities(json: string): PlaybackCapabilities {
     uncertainContainers: pick(r.uncertainContainers, CONTAINERS),
     videoCodecs: pick(r.videoCodecs, CODECS),
     audioCodecs: Array.isArray(r.audioCodecs) ? pick(r.audioCodecs, AUDIO_CODECS) : undefined,
+    codecsAuthoritative: r.codecsAuthoritative === true,
+    maxDecode: parseMaxDecode(r.maxDecode),
+    hdrTypes: Array.isArray(r.hdrTypes) ? pick(r.hdrTypes, ['hdr10', 'hlg', 'hdr10plus', 'dv'] as const) : undefined,
     hdr: r.hdr === true,
     requiresWebReady: false,
     subtitles: r.subtitles !== false,
   };
+}
+
+function parseMaxDecode(v: unknown): PlaybackCapabilities['maxDecode'] {
+  if (!isRecord(v)) return undefined;
+  const out: NonNullable<PlaybackCapabilities['maxDecode']> = {};
+  for (const k of ['h264', 'hevc', 'av1', 'vp9'] as const) if (typeof v[k] === 'number' && v[k] >= 240 && v[k] <= 4320) out[k] = v[k] as number;
+  return Object.keys(out).length ? out : undefined;
 }
 
 const AUDIO_CODECS = ['aac', 'ac3', 'eac3', 'eac3-joc', 'truehd', 'dts', 'dts-hd', 'opus', 'mp3'] as const;
@@ -189,6 +199,8 @@ export class NativeBridgeEngine extends EngineEmitter implements PlaybackEngine 
           buffered: num(e.buffered, this.state.buffered),
           volume: num(e.volume, this.state.volume),
           muted: typeof e.muted === 'boolean' ? e.muted : this.state.muted,
+          // Measured by Media3's bandwidth meter; ignored unless plausible (64 kbit/s – 10 Gbit/s).
+          throughputBps: typeof e.throughput === 'number' && e.throughput > 64_000 && e.throughput < 1e10 ? e.throughput : this.state.throughputBps,
         });
         return;
       }
