@@ -231,3 +231,18 @@ describe('subtitle preference matching', () => {
     assert.equal(pickSubtitle(subs, null).status, 'off');
   });
 });
+
+describe('subtitle menu', () => {
+  it('numbers same-language options, names the source, removes duplicates, preferred language first', async () => {
+    const { subtitleMenu } = await import('../../src/playback/tracks');
+    const sub = (id: string, lang: string, url: string, addonName = 'OpenSubtitles') => ({ id, lang, url, addonId: 'os', addonName });
+    const menu = subtitleMenu(
+      [sub('1', 'eng', 'https://s/1.srt'), sub('2', 'ell', 'https://s/2.srt'), sub('3', 'gre', 'https://s/3.srt'), sub('2b', 'ell', 'https://s/2.srt'), sub('4', 'ell', 'https://v/emb.vtt', 'Torrentio')],
+      { preferred: 'el', appLocale: 'el', embeddedUrls: new Set(['https://v/emb.vtt']), inVideo: 'in the video', languageName: (c) => (c.startsWith('e') && c !== 'eng' ? 'Greek' : c === 'gre' ? 'Greek' : 'English') },
+    );
+    assert.deepEqual(
+      menu.map((m) => `${m.label} · ${m.source}`),
+      ['Greek 1 · OpenSubtitles', 'Greek 2 · OpenSubtitles', 'Greek 3 · in the video', 'English · OpenSubtitles'],
+    );
+  });
+});

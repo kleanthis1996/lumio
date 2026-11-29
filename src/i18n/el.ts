@@ -229,6 +229,7 @@ export const el: Record<MessageKey, string> = {
   'player.unmute': 'Κατάργηση σίγασης',
   'player.fullscreen': 'Πλήρης οθόνη',
   'player.subtitlesAudio': 'Υπότιτλοι & ήχος',
+  'player.subtitleInVideo': 'μέσα στο βίντεο',
   'player.subtitles': 'Υπότιτλοι',
   'player.subtitlesOff': 'Απενεργοποίηση',
   'player.noSubtitles': 'Δεν υπάρχουν υπότιτλοι για αυτόν τον τίτλο.',

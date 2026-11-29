@@ -1016,12 +1016,11 @@
 }
 
 .setting-choice__options {
+  /* Wrap instead of a hidden horizontal scroll: every option stays visible, none is clipped. */
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: var(--space-2);
-  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-1, 0.25rem) 0;
   max-width: 100%;
 }
 

@@ -332,6 +332,22 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok(data.addons.includes('dev.lumio.test-addon'));
   });
 
+  it('settings: Down at the end of a section scrolls its content and never switches section; no option is clipped', async () => {
+    await goto('/settings/subtitles', 900);
+    await pressUntil('ArrowRight', (id) => id && !id.startsWith('settings:'));
+    for (let i = 0; i < 15; i++) await press('ArrowDown');
+    const id = await focusedId();
+    assert.ok(id && !id.startsWith('settings:'), `focus stayed in the section (${id})`);
+    assert.match(await page.evaluate(() => location.hash), /settings\/subtitles/);
+    const clipped = await page.evaluate(() =>
+      [...document.querySelectorAll('.setting-choice__options')].flatMap((row) => {
+        const r = row.getBoundingClientRect();
+        return [...row.children].filter((c) => c.getBoundingClientRect().right > r.right + 0.5 || c.getBoundingClientRect().left < r.left - 0.5).map((c) => c.textContent);
+      }),
+    );
+    assert.deepEqual(clipped, []);
+  });
+
   it('Android TV Back contract: the page handles Back, except on the Home root', async () => {
     await goto('/settings');
     assert.equal(await page.evaluate(() => window.__lumioHandleBack()), true);

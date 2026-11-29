@@ -61,3 +61,38 @@ export function pickAudioTrack(tracks: AudioTrack[], preferred: string | null): 
   if (!match || match.selected) return null;
   return match;
 }
+
+export interface SubtitleMenuItem {
+  sub: Subtitle;
+  /** "Greek", or "Greek 2" when several files share the language. */
+  label: string;
+  /** Where it comes from: the addon's name, or `inVideo` for subtitles inside the stream. */
+  source: string;
+}
+
+/**
+ * The subtitle list shown to the viewer: duplicates (same file) removed, the preferred language
+ * first, then the app language, then the rest alphabetically; options of one language numbered.
+ */
+export function subtitleMenu(
+  subtitles: Subtitle[],
+  opts: { preferred: string | null; appLocale: string; embeddedUrls: Set<string>; inVideo: string; languageName: (code: string) => string },
+): SubtitleMenuItem[] {
+  const seen = new Set<string>();
+  const unique = subtitles.filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
+  const rank = (x: Subtitle) => (opts.preferred && toIso1(x.lang) === opts.preferred ? 0 : toIso1(x.lang) === opts.appLocale ? 1 : 2);
+  const sorted = unique
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => rank(a.x) - rank(b.x) || opts.languageName(a.x.lang).localeCompare(opts.languageName(b.x.lang)) || a.i - b.i)
+    .map(({ x }) => x);
+  const total = new Map<string, number>();
+  sorted.forEach((x) => total.set(toIso1(x.lang), (total.get(toIso1(x.lang)) ?? 0) + 1));
+  const count = new Map<string, number>();
+  return sorted.map((x) => {
+    const key = toIso1(x.lang);
+    const n = (count.get(key) ?? 0) + 1;
+    count.set(key, n);
+    const name = opts.languageName(x.lang);
+    return { sub: x, label: (total.get(key) ?? 0) > 1 ? `${name} ${n}` : name, source: opts.embeddedUrls.has(x.url) ? opts.inVideo : x.addonName };
+  });
+}

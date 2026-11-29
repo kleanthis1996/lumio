@@ -244,6 +244,7 @@ export const en = {
   'player.unmute': 'Unmute',
   'player.fullscreen': 'Full screen',
   'player.subtitlesAudio': 'Subtitles & audio',
+  'player.subtitleInVideo': 'in the video',
   'player.subtitles': 'Subtitles',
   'player.subtitlesOff': 'Off',
   'player.noSubtitles': 'No subtitles are available for this title.',

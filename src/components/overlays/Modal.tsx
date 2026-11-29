@@ -33,7 +33,7 @@ export function Modal({ title, onClose, children, wide, labelledBy }: { title: s
   const headingId = labelledBy ?? `modal-${title.replace(/\W+/g, '-').toLowerCase()}`;
   return (
     <div className="modal-backdrop" data-nav-scope="" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={panel} className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={headingId}>
+      <div ref={panel} className={`modal ${wide ? 'modal--wide' : ''}`} data-nav-scroll="y" role="dialog" aria-modal="true" aria-labelledby={headingId}>
         <h2 id={headingId} className="modal__title">
           {title}
         </h2>

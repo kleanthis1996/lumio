@@ -10,7 +10,7 @@ import { languageLabel, useT } from '../../i18n';
 import { fetchSubtitles } from '../../integrations/stremio/subtitles/subtitles';
 import type { MetaDetail, Subtitle, Video } from '../../integrations/stremio/types';
 import { focusManager } from '../../navigation/focusManager';
-import { pickAudioTrack, pickSubtitle, preferredAudioLanguage, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
+import { pickAudioTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
 import { useResource } from '../../services/resource';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { libraryActions, libraryStore } from '../../stores/library';
@@ -187,6 +187,21 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
     const embedded = (current?.embeddedSubtitles ?? []).map((s) => ({ ...s, addonId: current!.addonId, addonName: current!.addonName }));
     return [...embedded, ...(addonSubs.data ?? [])];
   }, [current, addonSubs.data]);
+  const embeddedUrls = useMemo(() => new Set((current?.embeddedSubtitles ?? []).map((s) => s.url)), [current]);
+
+  // What the "Subtitles & audio" list shows: no duplicate files, the preferred language first,
+  // and options of the same language numbered ("Greek 1", "Greek 2") with their source.
+  const subtitleOptions = useMemo(
+    () =>
+      subtitleMenu(subtitles, {
+        preferred: wantedSubtitleLanguage(subPrefs.language === 'off' ? 'auto' : subPrefs.language, tr.locale, current?.quality.languages ?? []),
+        appLocale: tr.locale,
+        embeddedUrls,
+        inVideo: t('player.subtitleInVideo'),
+        languageName: (code) => languageLabel(code, tr),
+      }),
+    [subtitles, embeddedUrls, subPrefs.language, tr, t, current],
+  );
 
   // Automatic subtitle choice from the preference — once per session, never silently another language.
   useEffect(() => {
@@ -522,7 +537,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
               </button>
               {addonSubs.isLoading ? <Spinner label={t('common.loading')} /> : null}
               {!addonSubs.isLoading && subtitles.length === 0 ? <p className="option-list__empty">{t('player.noSubtitles')}</p> : null}
-              {subtitles.map((s) => (
+              {subtitleOptions.map(({ sub: s, label, source }) => (
                 <button
                   key={s.id + s.addonId + s.url}
                   type="button"
@@ -537,8 +552,8 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
                   }}
                 >
                   <span>
-                    {languageLabel(s.lang, tr)}
-                    {advanced ? <span className="option__hint"> · {s.addonName}</span> : null}
+                    {label}
+                    <span className="option__hint"> · {source}</span>
                   </span>
                   {subtitle?.url === s.url ? <Icon name="check" /> : null}
                 </button>

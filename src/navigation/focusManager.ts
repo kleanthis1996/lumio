@@ -128,8 +128,16 @@ class FocusManager {
     const els = this.focusables(scope);
     const nodes = els.map((el) => this.nodeOf(el));
     const next = findNext(this.nodeOf(cur), nodes, dir, this.memory);
-    if (!next) return false;
-    let el = els.find((e) => e.dataset.navId === next.id);
+    let el = next ? els.find((e) => e.dataset.navId === next.id) : undefined;
+    const vertical = dir === 'up' || dir === 'down';
+    // A region marked data-nav-trap-y (e.g. a settings panel) is left vertically only towards the
+    // top navigation bar — never sideways into a neighbouring column that happens to be lower.
+    const trap = vertical ? cur.closest<HTMLElement>('[data-nav-trap-y]') : null;
+    if (el && trap && !trap.contains(el) && !el.closest('[data-nav-zone="nav"]')) el = undefined;
+    // Nothing more to focus that way, but content continues (text, previews): scroll to show it.
+    if (vertical && (!el || (dir === 'up' && el.closest('[data-nav-zone="nav"]')))) {
+      if (this.scrollFurther(cur, dir)) return true;
+    }
     if (!el) return false;
     // Entering a zone that declares a preferred element (e.g. the rail's current page).
     const toZone = el.closest<HTMLElement>('[data-nav-zone]');
@@ -273,6 +281,17 @@ class FocusManager {
   }
 
   /* ---------------------------------------------------------------- scrolling */
+
+  /** Scrolls the vertical container by part of a screen if it has more content that way. */
+  private scrollFurther(from: HTMLElement, dir: 'up' | 'down'): boolean {
+    const track = from.closest<HTMLElement>('[data-nav-scroll="y"]');
+    if (!track) return false;
+    const room = dir === 'down' ? track.scrollHeight - track.clientHeight - track.scrollTop : track.scrollTop;
+    if (room < 4) return false;
+    const step = Math.min(room, track.clientHeight * 0.5);
+    track.scrollBy({ top: dir === 'down' ? step : -step, behavior: this.smoothScroll ? 'smooth' : 'auto' });
+    return true;
+  }
 
   ensureVisible(el: HTMLElement) {
     const behavior: ScrollBehavior = this.smoothScroll ? 'smooth' : 'auto';

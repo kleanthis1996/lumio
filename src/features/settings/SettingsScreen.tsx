@@ -70,7 +70,7 @@ function Choice<T extends string | number>({ rowId, label, value, options, onCha
     <div className="setting-choice">
       <span className="setting-choice__label">{label}</span>
       {description ? <span className="setting-choice__desc">{description}</span> : null}
-      <div className="setting-choice__options" data-nav-row={rowId} data-nav-scroll="x">
+      <div className="setting-choice__options" data-nav-row={rowId}>
         {options.map((o) => (
           <Chip key={String(o.value)} selected={o.value === value} navId={`${rowId}:${o.value}`} onClick={() => onChange(o.value)}>
             {o.label}
@@ -615,7 +615,7 @@ export function SettingsScreen({ section }: { section?: string }) {
   return (
     <Screen title={t('nav.settings')} className="screen--settings">
       <div className="settings">
-        <div className="settings__nav" aria-label={t('settings.sections')}>
+        <div className="settings__nav" aria-label={t('settings.sections')} data-nav-zone="settings-nav" data-nav-trap-y="">
           {groups
             .filter((g) => g.items.length)
             .map((g, gi) => (
@@ -643,7 +643,7 @@ export function SettingsScreen({ section }: { section?: string }) {
               </div>
             ))}
         </div>
-        <div className="settings__panel" key={current}>
+        <div className="settings__panel" key={current} data-nav-zone="settings-panel" data-nav-trap-y="">
           <h2 className="settings__panel-title">{t(SECTIONS.find((s) => s.id === current)!.label)}</h2>
           {RENDER[current]()}
         </div>
