@@ -52,6 +52,9 @@ export const INTRO_IMAGE = {
   short: { image: './media/lumio-intro-short.webp', audio: './media/lumio-intro-short.m4a', seconds: 2.27 },
 } as const;
 
+/** Time after the page has loaded for LG's launch screen to go away. */
+const WEBOS_LAUNCH_SETTLE_MS = 700;
+
 function ImageIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: boolean; onDone: () => void; onFail: () => void }) {
   const cover = useRef<HTMLDivElement | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -88,15 +91,31 @@ function ImageIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
     };
     window.addEventListener('keydown', skip, true);
     // The image has loaded: start the clock, the sound and the fade-out at the end.
+    let begun = false;
     const start = () => {
-      if (finished) return;
+      if (finished || begun) return;
+      begun = true;
       setShown(true);
       if (sound && audio.current) void audio.current.play().catch(() => undefined);
       timers.push(setTimeout(() => cover.current && (cover.current.style.opacity = '1'), Math.max(0, clip.seconds - 0.5) * 1000));
       timers.push(setTimeout(finish, clip.seconds * 1000 + 150));
     };
+    // LG shows its own launch screen until the app has loaded: start only once the app is
+    // really on screen, so the film is not half over when the launch screen goes away.
+    let loaded = false;
+    let visible = false;
+    const maybeStart = () => loaded && visible && start();
+    const whenVisible = () => {
+      const ready = () => timers.push(setTimeout(() => ((visible = true), maybeStart()), WEBOS_LAUNCH_SETTLE_MS));
+      if (document.readyState === 'complete') ready();
+      else window.addEventListener('load', ready, { once: true });
+    };
+    whenVisible();
     const img = document.createElement('img');
-    img.onload = start;
+    img.onload = () => {
+      loaded = true;
+      maybeStart();
+    };
     img.onerror = () => {
       if (finished) return;
       finished = true;
@@ -107,7 +126,7 @@ function ImageIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
     };
     img.src = clip.image;
     // Never longer than this, whatever happens.
-    timers.push(setTimeout(finish, (clip.seconds + 6) * 1000));
+    timers.push(setTimeout(finish, (clip.seconds + 8) * 1000));
     return () => {
       timers.forEach(clearTimeout);
       window.removeEventListener('keydown', skip, true);

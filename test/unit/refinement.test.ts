@@ -36,8 +36,8 @@ describe('brand: startup intro', () => {
     assert.ok(nums.every((n) => n >= 0 && n <= 100));
   });
 
-  it('new preferences default as approved: trailers with sound, short intro on later launches, startup sound on', () => {
-    assert.deepEqual([DEFAULT_PREFERENCES.appearance.trailers, DEFAULT_PREFERENCES.appearance.startupAnimation, DEFAULT_PREFERENCES.appearance.startupSound], ['sound', 'short', true]);
+  it('new preferences default as approved: trailers with sound, the full intro on every launch, startup sound on', () => {
+    assert.deepEqual([DEFAULT_PREFERENCES.appearance.trailers, DEFAULT_PREFERENCES.appearance.startupAnimation, DEFAULT_PREFERENCES.appearance.startupSound], ['sound', 'full', true]);
     assert.ok(preferencesStore.getState().appearance.trailers);
   });
 });

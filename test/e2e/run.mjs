@@ -51,7 +51,7 @@ const openTracks = async () => {
   await page.evaluate(() => document.querySelector('[data-nav-id="player:tracks"]').click());
   await page.waitForSelector('.modal', { timeout: 3000 });
 };
-const introGone = (p = page) => p.waitForSelector('[data-testid="startup-intro"]', { state: 'detached', timeout: 8000 });
+const introGone = (p = page) => p.waitForSelector('[data-testid="startup-intro"]', { state: 'detached', timeout: 16000 });
 const debug = (fn) => page.evaluate((f) => window.__lumioDebug[f](), fn);
 const shot = (name) => page.screenshot({ path: join(root, 'test/e2e/artifacts', `${name}.png`) }).catch(() => undefined);
 

@@ -60,6 +60,8 @@ describe('preferences migration and subtitle geometry', () => {
     assert.equal(restorePreferences({ audio: { language: 'el' } }, 2)?.audio.language, 'el');
     assert.equal(restorePreferences({ audio: { language: 'auto' } }, 3)?.audio.language, 'auto');
     assert.equal(restorePreferences({ subtitles: { position: 'nonsense' } }, 3)?.subtitles.position, 'standard');
+    assert.equal(restorePreferences({ appearance: { startupAnimation: 'short' } }, 3)?.appearance.startupAnimation, 'full', 'old default → full intro');
+    assert.equal(restorePreferences({ appearance: { startupAnimation: 'short' } }, 4)?.appearance.startupAnimation, 'short', 'a later choice stays');
   });
 
   it('keeps every subtitle position at or above the TV safe area (5 %) and low in the picture', () => {

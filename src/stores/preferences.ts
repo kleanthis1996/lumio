@@ -48,7 +48,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   subtitles: { language: 'auto', size: 'large', background: true, position: 'standard' },
   // English first: the most widely available audio track; Greek or "Original" can be chosen.
   audio: { language: 'en' },
-  appearance: { reduceMotion: false, textSize: 'standard', tvPreview: 'responsive', showRemoteOverlay: __DEV__, startupAnimation: 'short', startupSound: true, trailers: 'sound' },
+  appearance: { reduceMotion: false, textSize: 'standard', tvPreview: 'responsive', showRemoteOverlay: __DEV__, startupAnimation: 'full', startupSound: true, trailers: 'sound' },
 };
 
 function mergeSection<T extends object>(defaults: T, raw: unknown): T {
@@ -82,7 +82,9 @@ export function restorePreferences(raw: unknown, version: number): Preferences |
   if (version < 3 && merged.audio.language === 'auto') merged.audio.language = 'en';
   merged.subtitles.position = oneOf(merged.subtitles.position, ['lower', 'standard', 'higher'], 'standard');
   merged.appearance.textSize = oneOf(merged.appearance.textSize, ['standard', 'large', 'xlarge'], 'standard');
-  merged.appearance.startupAnimation = oneOf(merged.appearance.startupAnimation, ['full', 'short', 'off'], 'short');
+  merged.appearance.startupAnimation = oneOf(merged.appearance.startupAnimation, ['full', 'short', 'off'], 'full');
+  // v4: the full intro became the default on every launch (the short one felt cut off).
+  if (version < 4 && merged.appearance.startupAnimation === 'short') merged.appearance.startupAnimation = 'full';
   merged.appearance.trailers = oneOf(merged.appearance.trailers, ['off', 'muted', 'sound'], 'sound');
   merged.appearance.tvPreview = oneOf(merged.appearance.tvPreview, ['responsive', '1080p', '4k'], 'responsive');
   return merged;
@@ -91,7 +93,7 @@ export function restorePreferences(raw: unknown, version: number): Preferences |
 export const preferencesStore = createStore<Preferences>(DEFAULT_PREFERENCES, {
   persist: {
     key: 'preferences',
-    version: 3,
+    version: 4,
     pick: (s) => s,
     restore: restorePreferences,
   },
