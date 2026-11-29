@@ -190,7 +190,11 @@ export class PlaybackOrchestrator {
     if (ranked.length === 0) return this.fail('no-streams', describeFailure('no-streams'));
     // Order the whole eligible list; maxAttempts bounds the *initial* start, the total cap bounds the session.
     this.order = attemptOrder(ranked, Number.MAX_SAFE_INTEGER, request.forcedCandidateId);
-    if (this.order.length === 0) return this.fail('no-eligible-streams', describeFailure('no-eligible-streams'));
+    if (this.order.length === 0) {
+      // Say *why* when the reason is the same for every source (e.g. torrent-only addons).
+      const allTorrent = ranked.every((r) => r.eligibility.reasons.some((x) => x.code === 'needs-native-torrent'));
+      return this.fail('no-eligible-streams', allTorrent ? t('playback.fail.torrentOnly') : describeFailure('no-eligible-streams'));
+    }
     return this.runAttempts(this.deps.preferences().maxAttempts, request.startPosition, signal);
   }
 

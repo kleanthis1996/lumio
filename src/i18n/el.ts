@@ -244,6 +244,7 @@ export const el: Record<MessageKey, string> = {
   'player.playNowIn': 'Αναπαραγωγή τώρα · {seconds}″',
 
   'playback.fail.noStreams': 'Αυτός ο τίτλος δεν είναι διαθέσιμος για παρακολούθηση αυτή τη στιγμή.',
+  'playback.fail.torrentOnly': 'Τα addons σου δίνουν αυτόν τον τίτλο μόνο ως torrent. Αυτή η έκδοση του LUMIO δεν παίζει ακόμη torrent.',
   'playback.fail.noEligible': 'Αυτός ο τίτλος δεν είναι διαθέσιμος σε μορφή που μπορεί να αναπαράγει αυτή η τηλεόραση.',
   'playback.fail.network': 'Η σύνδεση διακόπηκε. Ελέγξτε το διαδίκτυο και δοκιμάστε ξανά.',
   'playback.fail.unavailable': 'Αυτός ο τίτλος δεν είναι πλέον διαθέσιμος.',

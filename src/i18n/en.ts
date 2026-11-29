@@ -260,6 +260,7 @@ export const en = {
 
   // Smart Play failure messages (plain language)
   'playback.fail.noStreams': 'This title isn’t available to watch right now.',
+  'playback.fail.torrentOnly': 'Your addons offer this title only as a torrent. This version of LUMIO can’t play torrents yet.',
   'playback.fail.noEligible': 'This title isn’t available in a format this TV can play.',
   'playback.fail.network': 'The connection was interrupted. Please check your internet and try again.',
   'playback.fail.unavailable': 'This title is no longer available.',
