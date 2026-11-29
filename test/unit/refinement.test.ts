@@ -163,3 +163,12 @@ describe('voice input', () => {
     assert.deepEqual(errors, ['unavailable']);
   });
 });
+
+describe('home: Continue strip', () => {
+  it('shows whole minutes left, nothing when unknown or finished', async () => {
+    const { minutesLeft } = await import('../../src/features/home/HomeScreen');
+    assert.equal(minutesLeft({ position: 1500, duration: 2700 }), 20);
+    assert.equal(minutesLeft({ position: 2700, duration: 2700 }), null);
+    assert.equal(minutesLeft(undefined), null);
+  });
+});

@@ -320,7 +320,8 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
   it('Continue on Home: long press OK opens a menu; remove keeps My List and progress', async () => {
     await goto('/', 1200);
     await page.focus('[data-nav-id^="hero:play:"]');
-    await pressUntil('ArrowRight', (id) => id?.startsWith('hero-continue:'), 6);
+    await press('ArrowDown');
+    assert.ok((await focusedId())?.startsWith('hero-continue:'), `Down from Play reaches Continue (${await focusedId()})`);
     const id = await focusedId();
     const metaId = id.slice('hero-continue:'.length);
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:library')).data);

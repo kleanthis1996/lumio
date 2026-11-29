@@ -35,6 +35,7 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
   const { item, status, refetch } = useFeatured(refForHero);
   const backdropPx = useArtWidth('backdrop');
   const saved = libraryStore.use((s) => (item ? s.list.some((i) => i.id === item.id) : false));
+  const hasContinue = libraryStore.use((s) => s.continueWatching.length > 0);
   if (status === 'error') {
     return (
       <div className="hero hero--empty">
@@ -44,7 +45,7 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
   }
   if (!item) return <div className="hero hero--loading skeleton" aria-hidden="true" />;
   return (
-    <section className="hero" aria-label={`Featured: ${item.name}`} data-meta-type={item.type} data-meta-id={item.id} data-trailer-hero="">
+    <section className={`hero ${hasContinue ? 'hero--has-continue' : ''}`} aria-label={`Featured: ${item.name}`} data-meta-type={item.type} data-meta-id={item.id} data-trailer-hero="">
       {item.background ? <img className="hero__art" src={sizedImageUrl(item.background, backdropPx, 'backdrop')} alt="" fetchPriority="high" decoding="async" referrerPolicy="no-referrer" /> : null}
       <div className="hero__shade" />
       <div className="hero__content" data-nav-top="">
@@ -80,8 +81,8 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
             {saved ? t('list.inList') : t('list.add')}
           </Button>
         </div>
+        <HeroContinue />
       </div>
-      <HeroContinue />
     </section>
   );
 }
@@ -184,9 +185,16 @@ function useContinueMenu(navPrefix: string) {
 }
 
 /**
- * The most recent Continue Watching title, as one compact card inside the hero.
+ * The most recent Continue Watching title, as one slim "resume" strip under the hero buttons:
+ * picture with progress, the title, episode and time left. Down from the buttons reaches it;
  * OK resumes; holding OK opens the menu; "All" opens the full list in My List.
  */
+export function minutesLeft(p: { position: number; duration: number } | undefined): number | null {
+  if (!p || !(p.duration > 0) || !(p.position >= 0)) return null;
+  const left = Math.ceil((p.duration - p.position) / 60);
+  return left > 0 ? left : null;
+}
+
 function HeroContinue() {
   const tr = useT();
   const { t } = tr;
@@ -196,6 +204,8 @@ function HeroContinue() {
   const ref = useLongPress(latest ? () => open(latest) : undefined);
   if (!latest) return menu;
   const ep = latest.season != null && latest.episode != null ? t('episode.short', { season: latest.season, episode: latest.episode }) : '';
+  const left = minutesLeft(progress[latest.videoId]);
+  const meta = [ep, left ? t('home.continue.left', { min: left }) : ''].filter(Boolean).join(' · ');
   return (
     <div className="hero-continue" data-nav-row="hero-continue">
       <button
@@ -206,18 +216,20 @@ function HeroContinue() {
         data-nav-id={`hero-continue:${latest.metaId}`}
         data-long-press=""
         onClick={() => navigate(paths.player(latest.type, latest.metaId, latest.videoId))}
-        aria-label={`${t('home.continue.label')}: ${latest.name}${ep ? ` ${ep}` : ''}. ${t('continue.longPressHint')}`}
+        aria-label={`${t('home.continue.label')}: ${latest.name}${meta ? `, ${meta}` : ''}. ${t('continue.longPressHint')}`}
       >
         <span className="hero-continue__thumb">
           <Artwork src={latest.thumbnail ?? latest.background ?? latest.poster} alt="" shape="landscape" />
+          <span className="hero-continue__play" aria-hidden="true">
+            <Icon name="play" size="1.4rem" />
+          </span>
           <ProgressBar value={progressFraction(progress[latest.videoId])} className="hero-continue__progress" />
         </span>
         <span className="hero-continue__text">
-          <span className="hero-continue__eyebrow">
-            <Icon name="play" size="0.9em" /> {t('home.continue.label')}
+          <span className="hero-continue__title">
+            <span className="hero-continue__label">{t('home.continue.short')}</span> {latest.name}
           </span>
-          <span className="hero-continue__title">{latest.name}</span>
-          {ep ? <span className="hero-continue__meta">{ep}</span> : null}
+          {meta ? <span className="hero-continue__meta">{meta}</span> : null}
         </span>
       </button>
       {entries.length > 1 ? (

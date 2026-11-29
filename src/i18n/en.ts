@@ -118,6 +118,8 @@ export const en = {
   'home.featuredFailed': 'We couldn’t load this right now',
   'home.row.continue': 'Continue Watching',
   'home.continue.label': "Continue watching",
+  'home.continue.short': "Continue:",
+  'home.continue.left': "{min} min left",
   'home.continue.all': "All {count}",
   'home.row.categories': "Categories",
   'home.row.recommended': 'Recommended for You',

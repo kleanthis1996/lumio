@@ -109,6 +109,8 @@ export const el: Record<MessageKey, string> = {
   'home.featuredFailed': 'Δεν ήταν δυνατή η φόρτωση αυτή τη στιγμή',
   'home.row.continue': 'Συνέχεια παρακολούθησης',
   'home.continue.label': "Συνέχεια παρακολούθησης",
+  'home.continue.short': "Συνέχεια:",
+  'home.continue.left': "απομένουν {min}′",
   'home.continue.all': "Όλα ({count})",
   'home.row.categories': "Κατηγορίες",
   'home.row.recommended': 'Προτάσεις για εσάς',
