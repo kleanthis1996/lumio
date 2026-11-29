@@ -2,35 +2,50 @@ import { useState } from 'react';
 import { navigate, paths } from '../../app/router';
 import { LumioMark } from '../../brand/LumioLogo';
 import { Button } from '../../components/buttons/Button';
-import { Icon } from '../../components/icons';
 import { detectDeviceLocale, LOCALES, setLocale, translate, useT, type Locale } from '../../i18n';
+import type { ImportResult } from '../../integrations/stremio/account/account';
 import { resourceCache } from '../../services/resource';
 import { addonActions } from '../../stores/addons';
-import { sessionActions } from '../../stores/session';
+import { sessionActions, sessionStore } from '../../stores/session';
+import { StremioSignIn } from '../account/StremioSignIn';
 
 /**
- * Two short steps, no accounts, no technical choices:
+ * First-run setup, then straight to real content:
  *  1. Language (the device language is suggested and focused).
- *  2. Welcome → Start watching. Content sources are set up automatically.
+ *  2. Connect the Stremio account → review its addons → Home with the user's own catalogs.
+ *     Alternatives: try the demo library, or continue without an account.
+ * Installs from before step 2 existed start directly at step 2 (language already chosen).
  */
 export function Onboarding() {
   const tr = useT();
   const { t } = tr;
-  const [step, setStep] = useState<'language' | 'welcome'>('language');
+  const languageChosen = sessionStore.use((s) => s.onboardingComplete);
+  const [step, setStep] = useState<'language' | 'account'>(languageChosen ? 'account' : 'language');
   const [busy, setBusy] = useState(false);
   const suggested = detectDeviceLocale();
 
   const choose = (locale: Locale) => {
     setLocale(locale);
-    setStep('welcome');
+    setStep('account');
   };
 
-  const start = async () => {
-    setBusy(true);
-    await addonActions.installDefaults();
+  const finish = () => {
     resourceCache.invalidate();
     sessionActions.completeOnboarding();
+    sessionActions.completeSourcesSetup();
     navigate(paths.home(), { replace: true });
+  };
+
+  const imported = (r: ImportResult) => {
+    addonActions.importFromAccount(r.addons);
+    sessionActions.accountLinked(r.email);
+    finish();
+  };
+
+  const demo = async () => {
+    setBusy(true);
+    await addonActions.installDemo();
+    finish();
   };
 
   return (
@@ -62,33 +77,29 @@ export function Onboarding() {
           </div>
         </section>
       ) : (
-        <section className="onboarding__panel onboarding__panel--center" key="welcome">
-          <LumioMark size="6rem" animated />
-          <h1 className="onboarding__title">{t('onboarding.welcome')}</h1>
-          <p className="onboarding__lead">{t('onboarding.lead')}</p>
-          <ol className="steps-simple">
-            <li>
-              <Icon name="discover" size="2rem" />
-              {t('onboarding.step1')}
-            </li>
-            <li>
-              <Icon name="play" size="2rem" />
-              {t('onboarding.step2')}
-            </li>
-            <li>
-              <Icon name="sparkle" size="2rem" />
-              {t('onboarding.step3')}
-            </li>
-          </ol>
-          <div className="onboarding__actions" data-nav-row="ob-welcome">
-            <Button variant="primary" size="lg" icon="play" autoFocus disabled={busy} navId="onboarding:start" onClick={() => void start()}>
-              {busy ? t('onboarding.settingUp') : t('onboarding.start')}
-            </Button>
-            <Button size="lg" icon="back" navId="onboarding:back" onClick={() => setStep('language')}>
-              {t('onboarding.changeLanguage')}
-            </Button>
-          </div>
-          <p className="footnote footnote--center">{t('onboarding.demoNote')}</p>
+        <section className="onboarding__panel onboarding__panel--account" key="account">
+          <LumioMark size="4.5rem" />
+          <h1 className="onboarding__title onboarding__title--md">{t('account.title')}</h1>
+          <p className="onboarding__lead">{t('account.lead')}</p>
+          <StremioSignIn
+            navPrefix="onboarding"
+            onConfirm={imported}
+            extraActions={
+              <>
+                <Button size="lg" icon="play" navId="onboarding:demo" disabled={busy} onClick={() => void demo()}>
+                  {t('account.useDemo')}
+                </Button>
+                <Button size="lg" navId="onboarding:skip" disabled={busy} onClick={finish}>
+                  {t('account.skip')}
+                </Button>
+                {!languageChosen ? (
+                  <Button size="lg" icon="back" navId="onboarding:back" onClick={() => setStep('language')}>
+                    {t('onboarding.changeLanguage')}
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
         </section>
       )}
     </div>

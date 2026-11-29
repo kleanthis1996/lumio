@@ -1,10 +1,7 @@
-import { DEMO_TRANSPORT_URL } from '../integrations/stremio/demo/demoAddon';
-
 /**
- * Content sources installed automatically on first run, so Standard-mode users never have to
- * manage addons. A distribution of LUMIO sets its own list here (HTTPS manifest URLs the
- * distributor is permitted to use). Each entry is still fetched and validated like any addon.
- *
- * This build ships only the clearly-labelled LUMIO demo library.
+ * Content sources installed automatically on first run. Empty: LUMIO's setup asks the user to
+ * connect their Stremio account (their own addons), offers the clearly labelled demo library,
+ * or continues without sources. A distribution of LUMIO may list HTTPS manifest URLs here that
+ * it is permitted to use; each is still fetched and validated like any addon.
  */
-export const DEFAULT_ADDON_URLS: string[] = [DEMO_TRANSPORT_URL];
+export const DEFAULT_ADDON_URLS: string[] = [];

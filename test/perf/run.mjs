@@ -40,7 +40,7 @@ async function measure(browser, base, addon, p) {
       Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => cores });
       if (!localStorage.getItem('lumio:session')) {
         const put = (k, data) => localStorage.setItem(`lumio:${k}`, JSON.stringify({ v: 1, data }));
-        put('session', { onboardingComplete: true });
+        put('session', { onboardingComplete: true, sourcesSetUp: true });
         put('language', { locale: 'en', chosen: true });
         put('addons', { installed: [{ transportUrl: url, manifest, enabled: true, origin: 'user', installedAt: Date.now() }] });
         if (mode) put('performance', { mode });

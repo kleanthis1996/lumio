@@ -14,7 +14,9 @@ LUMIO talks to third-party addons chosen by the user. Every addon response — m
 | Rendering | All addon text rendered as React text nodes; no `dangerouslySetInnerHTML`; no `eval`; addon scripts are never executed | whole codebase |
 | Requests | Timeouts, response size limit (8 MB), retries only for transient errors, `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, cancellation on navigation | `client/http.ts` |
 | Logging | URLs reduced to origin + masked path segments; secret-looking keys masked; errors never embed URLs | `utils/logger.ts`, `client/errors.ts` |
-| Secrets | No credentials in source; no account login implemented; future auth keys must use a dedicated secure store (Android Keystore), never `localStorage` | `account/account.ts` |
+| Secrets | No credentials in source. Stremio sign-in (addon import): the password stays in the form only until the attempt starts; the session key lives only inside one import and is revoked with `logout`; neither is stored or logged (e2e-tested); only the account e-mail is remembered. A persistent session, if ever added, must use an Android Keystore-backed store, never `localStorage` | `account/account.ts`, `account/stremioApi.ts` |
+| Account import | Only the user's own collection, after sign-in and a review screen; each addon validated like a manual one; local-only (`org.stremio.local`) and invalid entries skipped; not gated by experience level because signing in is the consent | `stores/addons.ts → importFromAccount` |
+| Native API call | `LumioNative.stremioApi` allows only `login`, `addonCollectionGet` and `logout` to `https://api.strem.io`; it answers only while the app origin is loaded, caps the body (64 kB) and the reply (8 MB), and never logs the body | `android/…/bridge/LumioBridge.kt` |
 | Storage | Versioned, validated on read; corrupt data discarded; Settings → Storage shows usage and clears data | `stores/createStore.ts` |
 | Experience levels | Privileged actions (`install/remove/setEnabled/move` addons, demo toggle, PIN changes) check the level inside the action; hidden routes render an explanation, not the tool | `stores/experience.ts`, `stores/addons.ts` |
 | PIN | Optional 4-digit PIN; stored only as SHA-256(salt + PIN) with a 16-byte random salt; 5 wrong attempts → 60 s lockout; needed to raise the level, never to lower it. It is a household convenience lock, not strong authentication | `stores/experience.ts` |
@@ -33,7 +35,7 @@ LUMIO talks to third-party addons chosen by the user. Every addon response — m
 Addons may be slow, unavailable, return incorrect data, track requests, or point to content you are not authorised to access. LUMIO does not host or provide media. Only install addons you trust.
 
 ## Dependency & licence review
-Runtime dependencies: `react`, `react-dom` (MIT). Dev dependencies: Vite, @vitejs/plugin-react, esbuild, TypeScript, ESLint + typescript-eslint, react-hooks plugin, playwright-core (all MIT / Apache-2.0 / BSD). No code was copied from Stremio repositories. stremio-core (MIT) is the planned path for account features; stremio-web is GPL-2.0 and is used for reference only.
+Runtime dependencies: `react`, `react-dom` (MIT). Dev dependencies: Vite, @vitejs/plugin-react, esbuild, TypeScript, ESLint + typescript-eslint, react-hooks plugin, playwright-core (all MIT / Apache-2.0 / BSD). No code was copied from Stremio repositories. Stremio account requests follow the format of Stremio's MIT-licensed `stremio-api-client` and stremio-core (no code copied); stremio-core is the planned path for full sync; stremio-web is GPL-2.0 and is used for reference only.
 
 ## Known gaps
 - The Content-Security-Policy (`scripts/csp.mjs`) is applied to production builds only; the Vite dev server and the single-file preview run without it. `style-src` allows inline style attributes (React).

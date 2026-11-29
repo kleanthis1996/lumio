@@ -140,6 +140,27 @@ export const addonActions = {
   },
 
   /**
+   * Installs the addons of the user's own Stremio account, after the user signed in and saw the
+   * list. Not gated by experience level: signing in with one's own account is the consent, and
+   * every manifest and URL was validated (integrations/stremio/account). Existing addons with the
+   * same URL are updated, nothing the user installed is removed, and the demo library is turned
+   * off so only real content shows.
+   */
+  importFromAccount(addons: { transportUrl: string; manifest: Manifest }[]) {
+    for (const a of addons) installUnchecked(a.transportUrl, a.manifest, 'user');
+    const demo = addonStore.getState().installed.find((a) => a.origin === 'demo');
+    if (demo && addons.length) patch(demo.transportUrl, { enabled: false });
+    return addons.length;
+  },
+
+  /** Demo library chosen during setup ("Try with demo content"). */
+  async installDemo() {
+    const result = await inspectAddon(DEMO_TRANSPORT_URL);
+    if (result.ok) installUnchecked(DEMO_TRANSPORT_URL, result.manifest, 'demo');
+    return result.ok;
+  },
+
+  /**
    * First-run setup: installs the distribution's default content sources (config/defaultAddons).
    * Not user-triggered and not privileged; it never removes or re-enables anything the user changed.
    */

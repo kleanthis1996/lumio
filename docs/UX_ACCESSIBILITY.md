@@ -12,7 +12,11 @@
 | Plain errors: “This can’t be played right now” + Try again / Back | HTTP codes, addon errors (Advanced only) |
 | Settings: Language · Subtitles · Display · Experience level · About | Source, playback, addon, account, diagnostics, storage, PIN, developer |
 
-Onboarding is two screens: language (device language suggested and pre-focused, title shown in both languages) and “Start watching”. Content sources are installed automatically from `src/config/defaultAddons.ts`; Standard users never manage addons.
+Onboarding has two screens:
+1. **Language:** the device language is suggested and pre-focused, and the title is shown in both languages.
+2. **Stremio account:** e-mail and password, then a review of the account's addons and **Continue**, which goes straight to Home with the user's own catalogs. The alternatives are **Try with demo content** and **Continue without an account**.
+
+Installs from before this step existed see it once. Standard users never manage addons by hand: they update them from Settings → Stremio account.
 
 ## Advanced and Expert
 

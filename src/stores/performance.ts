@@ -5,6 +5,7 @@ import { JankTracker, sampleFrames, summarizeFrames } from '../performance/jank'
 import { Limiter } from '../performance/limiter';
 import { browserSignals, classifyDevice, measureRefreshRate, parseNativeProfile, type DeviceSignals, type PerfTier, type TierDecision } from '../performance/profile';
 import { resourceCache } from '../services/resource';
+import { onNativeAppEvent } from '../integrations/native/appEvents';
 import { createLogger } from '../utils/logger';
 import { createStore, is } from './createStore';
 
@@ -181,15 +182,8 @@ export function installPerformance(target: NativeHost & Window = window as Nativ
   perfStore.setState({ signals, detected: classifyDevice(signals) });
   recompute();
 
-  // App-level events from the Android host (memory pressure). Validated like everything else.
-  target.__lumioNativeAppEvent = (json: string) => {
-    try {
-      const e = JSON.parse(json) as { type?: unknown; level?: unknown };
-      if (e.type === 'memory') perfActions.memoryPressure(e.level === 'critical' ? 'critical' : 'moderate');
-    } catch {
-      /* ignore malformed */
-    }
-  };
+  // Android memory pressure (onTrimMemory), via the shared app-event channel.
+  onNativeAppEvent('memory', (e) => perfActions.memoryPressure(e.level === 'critical' ? 'critical' : 'moderate'), target);
 
   // Measure the refresh rate once, at idle, when the host did not report it.
   const idle = (fn: () => void) => ('requestIdleCallback' in target ? target.requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1500));

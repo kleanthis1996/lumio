@@ -33,14 +33,24 @@ describe('experience levels', () => {
 
   it('first-run defaults install without privileges (not user-triggered)', async () => {
     DemoTransport.latencyMs = 0;
-    const n = await addonActions.installDefaults();
+    const n = await addonActions.installDefaults([DEMO_TRANSPORT_URL]);
     assert.equal(n, 1);
     assert.ok(addonStore.getState().active.some((a) => a.transportUrl === DEMO_TRANSPORT_URL));
   });
 
+  it('setup choices work in Standard mode: own Stremio addons replace the demo, demo on request', async () => {
+    DemoTransport.latencyMs = 0;
+    assert.ok(await addonActions.installDemo());
+    const manifest = { id: 'com.example.mine', version: '1.0.0', name: 'Mine', description: '', resources: [], types: ['movie'], catalogs: [], idPrefixes: [], addonCatalogs: [], behaviorHints: { adult: false, p2p: false, configurable: false, configurationRequired: false } };
+    assert.equal(addonActions.importFromAccount([{ transportUrl: 'https://mine.example/manifest.json', manifest } as never]), 1);
+    const s = addonStore.getState();
+    assert.ok(s.active.some((a) => a.transportUrl === 'https://mine.example/manifest.json'));
+    assert.ok(!s.active.some((a) => a.transportUrl === DEMO_TRANSPORT_URL), 'demo turned off once real sources exist');
+  });
+
   it('switching levels preserves addons, library and preferences', async () => {
     DemoTransport.latencyMs = 0;
-    await addonActions.installDefaults();
+    await addonActions.installDefaults([DEMO_TRANSPORT_URL]);
     libraryActions.add({ id: 'x', type: 'movie', name: 'X', genres: [], posterShape: 'poster' } as MetaPreview);
     setPreference('audio', { language: 'el' });
     const snapshot = JSON.stringify([addonStore.getState().installed, libraryStore.getState(), preferencesStore.getState()]);

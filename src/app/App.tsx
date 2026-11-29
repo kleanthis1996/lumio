@@ -116,7 +116,7 @@ export function App() {
   const chosenLanguage = i18nStore.use((s) => s.chosen);
   const route = routerStore.use((s) => s.route);
   const wasBack = routerStore.use((s) => s.wasBack);
-  const onboarded = sessionStore.use((s) => s.onboardingComplete);
+  const onboarded = sessionStore.use((s) => s.onboardingComplete && s.sourcesSetUp);
   const key = screenKey(route);
 
   useEffect(() => focusManager.install(), []);

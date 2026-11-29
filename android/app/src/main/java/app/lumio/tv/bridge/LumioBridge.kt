@@ -12,6 +12,8 @@ import app.lumio.tv.playback.Media3Player
 import app.lumio.tv.playback.PlayerListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Native side of the LUMIO bridge, protocol v1. Mirror of src/playback/engines/nativeBridgeEngine.ts;
@@ -51,6 +53,52 @@ class LumioBridge(
     fun recordFrame(janky: Boolean) {
         frames++
         if (janky) jankyFrames++
+    }
+
+    /**
+     * Optional in protocol v1: one request to the Stremio account API, made natively so the
+     * WebView's CORS rules do not apply. Only the three methods LUMIO uses are allowed, only to
+     * https://api.strem.io. The body (which contains the password for `login`) is never logged.
+     * The reply arrives as app event {"type":"api","requestId","status","body"}; status 0 = network error.
+     */
+    @JavascriptInterface
+    fun stremioApi(requestId: String, method: String, bodyJson: String) {
+        if (!trusted) return
+        val id = requestId.take(64)
+        if (method !in STREMIO_METHODS || bodyJson.length > 64 * 1024) {
+            emitAppEvent(JSONObject().put("type", "api").put("requestId", id).put("status", 0))
+            return
+        }
+        Thread {
+            var status = 0
+            var body = ""
+            try {
+                val conn = URL("https://api.strem.io/api/$method").openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 20_000
+                conn.doOutput = true
+                conn.instanceFollowRedirects = false
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(bodyJson.toByteArray(Charsets.UTF_8)) }
+                status = conn.responseCode
+                val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+                body = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    val buf = CharArray(8192)
+                    val out = StringBuilder()
+                    while (out.length < MAX_API_RESPONSE) {
+                        val n = reader.read(buf)
+                        if (n < 0) break
+                        out.append(buf, 0, n)
+                    }
+                    out.toString()
+                } ?: ""
+                conn.disconnect()
+            } catch (e: Exception) {
+                status = 0
+            }
+            emitAppEvent(JSONObject().put("type", "api").put("requestId", id).put("status", status).put("body", body))
+        }.start()
     }
 
     /** Optional in protocol v1: frame statistics since start, pulled by Diagnostics. */
@@ -119,6 +167,8 @@ class LumioBridge(
 
     companion object {
         const val PROTOCOL_VERSION = 1
+        private val STREMIO_METHODS = setOf("login", "addonCollectionGet", "logout")
+        private const val MAX_API_RESPONSE = 8 * 1024 * 1024
 
         private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
 

@@ -40,6 +40,8 @@ android/app
 | --- | --- |
 | page → host | `protocolVersion()`, `getCapabilities()` (JSON), `load(requestId, payloadJson)`, `play`, `pause`, `seek(s)`, `setVolume(0–1)`, `setMuted`, `setSubtitleTrack(url, lang)`, `setAudioTrack(id)`, `unload`, `release` |
 | host → page | `loaded{requestId,duration}`, `loadError{requestId,kind,message}`, `state{status,position,duration,buffered,volume,muted}`, `error{kind,message,recoverable}`, `tracks{audio:[{id,language,label,channels,selected}]}` |
+| page → host (optional) | `getDeviceProfile()`, `getFrameStats()`, `stremioApi(requestId, method, bodyJson)` |
+| host → page | `window.__lumioNativeAppEvent(json)`: `memory{level}`, `api{requestId,status,body}` |
 | host → page | `window.__lumioHandleBack()` → `true` if the page handled Back, `false` on the Home root |
 
 Both sides validate everything they receive: unknown kinds, statuses and codecs are ignored; the host refuses non-http(s) URLs and torrent loads; the page refuses a bridge with another protocol version. Error messages carry Media3 error-code names only — never URLs, which may contain addon keys. While native video plays, the page sets `html[data-native-video=true]` and turns its backgrounds transparent so the SurfaceView shows through under LUMIO's own controls.

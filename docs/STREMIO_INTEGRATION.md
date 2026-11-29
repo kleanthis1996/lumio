@@ -14,7 +14,7 @@ References used:
 | Addon manifest | Declares resources, types, id prefixes, catalogs, extras, behaviour hints | **Validated & normalised** (`addons/manifest.ts`) |
 | Catalog / meta / stream / subtitles resources | Content listings, details, playable sources, subtitles | **Implemented** |
 | `addon_catalog` resource | Catalogs of other addons | Parsed, not used (warning shown) |
-| Stremio account API | Sign-in, addon-collection sync, library sync | **Not implemented — by design** (see below) |
+| Stremio account API | Sign-in, addon-collection import | **Addon import implemented** (setup and Settings); library/progress sync not implemented (see below) |
 | stremio-core | Rust engine behind Stremio apps (models, sync, player logic) | Not integrated; chosen path for account features |
 | Torrent streaming | `infoHash` sources need a streaming server/engine | **Not available** on desktop; native plan in `ANDROID_TV.md` |
 
@@ -38,21 +38,49 @@ References used:
 
 **HTTP client** — timeouts, `AbortSignal` cancellation, retries with exponential backoff for network errors / 5xx / 429 only, in-flight de-duplication, TTL cache, 8 MB response limit, `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, errors that never contain URLs, and logs that redact URL secrets.
 
-## Not implemented: Stremio account
+## Stremio account: addon import
 
-Sign-in, addon-collection sync and library/progress sync are **not part of the documented Addon Protocol**. Stremio's own apps reach them through stremio-core. LUMIO deliberately does **not** call guessed or undocumented endpoints and never shows a fake login.
+**Implemented:** during setup (and later in Settings → Stremio account), the user signs in with their Stremio e-mail and password. LUMIO then:
+1. reads the account's installed addons;
+2. signs out again;
+3. shows the list for review: torrent addons are marked as not supported yet, and local-only or invalid ones are listed as skipped;
+4. installs the list when the user presses Continue.
 
-The boundary is in place:
-- `account/account.ts` — `AccountAdapter` interface; the current `UnavailableAccountAdapter` reports `unavailable` with an explanation shown in Onboarding and Settings → Account.
-- `library/sync.ts` — `LibrarySyncAdapter` interface; current implementation is local-only.
+Every addon is validated exactly like a manually added one (`normalizeManifestUrl` + `validateManifest`). The demo library is turned off once real sources exist.
 
-### Integration path (recommended)
+**Where the request format comes from.** Nothing is guessed; the format is taken from Stremio's own open-source clients:
+- [`stremio-api-client`](https://github.com/Stremio/stremio-api-client) (`apiClient.js`, `apiStore.js`):
+  - each call is `POST https://api.strem.io/api/<method>` with a JSON body;
+  - the reply is `{ result }` or `{ error }`;
+  - the methods are `login`, `addonCollectionGet` and `logout`.
+- [`stremio-core`](https://github.com/Stremio/stremio-core) (`src/types/api/request.rs`):
+  - `{ "type": "Login", "email", "password", "facebook": false }`
+  - `{ "type": "AddonCollectionGet", "authKey", "update": true }`
+  - `{ "type": "Logout", "authKey" }`
 
-1. Evaluate `@stremio/stremio-core-web` (MIT): it runs stremio-core in a Web Worker and exposes models and actions to JS. Confirm the published package's API surface, worker/WASM loading in Vite and in an Android WebView, and bundle size.
-2. Implement `StremioCoreAccountAdapter implements AccountAdapter` using core's `Ctx` actions (authenticate, logout, addon collection) — using only the action enums core exposes as its public API (`src/runtime/msg/action.rs`).
-3. Implement `StremioCoreLibrarySync implements LibrarySyncAdapter` mapping core `LibraryItem` ↔ LUMIO `LibraryItem`/progress.
-4. Store the auth key only in a dedicated secure store (Android Keystore-backed on TV; never `localStorage` in production), never log it.
-5. For native Android, use core directly via JNI/UniFFI instead of the WASM bridge (see `ANDROID_TV.md`).
+**Code:**
+- `account/stremioApi.ts`: envelope parsing and two transports. On Android the request is made by the native host (`LumioNative.stremioApi`, so the WebView's CORS rules do not apply); in a browser it uses `fetch`.
+- `account/account.ts`: `importAddonCollection`, `parseAddonCollection`.
+- `features/account/StremioSignIn.tsx`: form → review → confirm.
+
+**Privacy:**
+- The password exists only in the form until a sign-in attempt starts.
+- The session key exists only inside `importAddonCollection` and is revoked with `logout` straight after the import.
+- Neither is stored or logged; only the account e-mail and the import time are remembered on the device.
+- Updating the addons later asks for the password again.
+
+**Not implemented:**
+- keeping a signed-in session;
+- pushing changes back to the account;
+- library and watch-progress sync. My List and progress stay on the device.
+
+The boundary for library sync is `library/sync.ts` (`LibrarySyncAdapter`, local-only today).
+
+### Path for full sync (later)
+
+1. Evaluate `@stremio/stremio-core-web` (MIT): it runs stremio-core in a Web Worker and exposes models and actions to JS. Confirm the package's API surface, WASM loading in an Android WebView, and bundle size.
+2. Map core `LibraryItem` ↔ LUMIO `LibraryItem`/progress in a `LibrarySyncAdapter`.
+3. If a session must persist, keep the auth key only in an Android Keystore-backed store, never in `localStorage`, and never log it.
 
 ## Testing against real addons
 

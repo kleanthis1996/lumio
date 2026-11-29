@@ -71,7 +71,7 @@ Navigation (`navigation/*`) is orthogonal: a DOM-agnostic spatial algorithm plus
 
 ## Persistence
 
-`createStore({ persist })` writes versioned JSON under `lumio:<key>` in `localStorage` and **re-validates on read** (storage is not trusted either; corrupt data is discarded). Persisted: session (onboarding flag), installed addons (manifests re-validated), library, preferences, recent searches, playback failure history (7-day window). Falls back to memory when storage is unavailable.
+`createStore({ persist })` writes versioned JSON under `lumio:<key>` in `localStorage` and **re-validates on read** (storage is not trusted either; corrupt data is discarded). Persisted: session (onboarding and setup flags, linked Stremio e-mail — never a password or session key), installed addons (manifests re-validated), library, preferences, recent searches, playback failure history (7-day window). Falls back to memory when storage is unavailable.
 
 ## Experience levels & privileged operations
 

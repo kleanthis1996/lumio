@@ -7,7 +7,7 @@ import { Icon, type IconName } from '../../components/icons';
 import { Modal } from '../../components/overlays/Modal';
 import { PinPad } from '../../components/overlays/PinPad';
 import { LOCALES, setLocale, useT, type MessageKey } from '../../i18n';
-import { accountAdapter } from '../../integrations/stremio/account/account';
+import { StremioSignIn } from '../account/StremioSignIn';
 import { httpClient } from '../../integrations/stremio/client/http';
 import type { AudioPref, SubtitlePref } from '../../playback/tracks';
 import { resourceCache } from '../../services/resource';
@@ -25,7 +25,7 @@ import {
 import { libraryActions, libraryStore } from '../../stores/library';
 import { clearPlaybackHistory, getPlayback } from '../../stores/playback';
 import { preferencesStore, resetPreferences, setPreference, type Resolution, type SubtitleSize, type TextSize, type TvPreview } from '../../stores/preferences';
-import { sessionActions } from '../../stores/session';
+import { sessionActions, sessionStore } from '../../stores/session';
 import { perfActions, perfStore } from '../../stores/performance';
 import type { PerfMode } from '../../performance/budget';
 import { toast } from '../../stores/ui';
@@ -48,7 +48,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'sources', label: 'settings.sources.title', icon: 'sources', min: 'advanced' },
   { id: 'playback', label: 'settings.playback.title', icon: 'play', min: 'advanced' },
   { id: 'addons', label: 'settings.addons.title', icon: 'addons', min: 'advanced' },
-  { id: 'account', label: 'settings.account.title', icon: 'link', min: 'advanced' },
+  { id: 'account', label: 'settings.account.title', icon: 'link', min: 'standard' },
   { id: 'diagnostics', label: 'settings.diagnostics.title', icon: 'alert', min: 'advanced' },
   { id: 'storage', label: 'settings.storage.title', icon: 'library', min: 'advanced' },
   { id: 'security', label: 'settings.security.title', icon: 'settings', min: 'advanced' },
@@ -387,18 +387,55 @@ function AddonsLinkSection() {
 }
 
 function AccountSection() {
-  const { t } = useT();
-  const status = accountAdapter.status();
+  const { t, locale } = useT();
+  const account = sessionStore.use((s) => s.account);
+  const importedAt = sessionStore.use((s) => s.accountImportedAt);
+  const [open, setOpen] = useState(false);
+  const linked = account.state === 'linked' ? account : null;
   return (
-    <Group title={t('settings.account.title')}>
-      <div className="info-card">
-        <Icon name="info" size="1.75rem" />
-        <div>
-          <strong>{t('settings.account.unavailableTitle')}</strong>
-          <p>{status.state === 'unavailable' ? status.reason : ''}</p>
-          <p className="footnote">{t('settings.account.plan')}</p>
+    <Group title={t('settings.account.title')} description={t('settings.account.plan')}>
+      {linked ? (
+        <div className="info-card">
+          <Icon name="link" size="1.75rem" />
+          <div>
+            <strong>{t('account.linkedAs', { email: linked.email })}</strong>
+            {importedAt ? <p>{t('account.lastImport', { date: new Date(importedAt).toLocaleDateString(locale === 'el' ? 'el-GR' : 'en-GB') })}</p> : null}
+          </div>
         </div>
-      </div>
+      ) : null}
+      {open ? (
+        <>
+          <p className="setting-static">{t('account.updateHint')}</p>
+          <StremioSignIn
+            navPrefix="settings-account"
+            initialEmail={linked?.email ?? ''}
+            onConfirm={(r) => {
+              const n = addonActions.importFromAccount(r.addons);
+              sessionActions.accountLinked(r.email);
+              sessionActions.completeSourcesSetup();
+              resourceCache.invalidate();
+              setOpen(false);
+              toast(t('account.imported', { count: n }), 'success');
+            }}
+            extraActions={
+              <Button size="lg" navId="settings-account:cancel" onClick={() => setOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+            }
+          />
+        </>
+      ) : (
+        <div className="settings-actions" data-nav-row="settings-account">
+          <Button variant="primary" icon="link" navId="settings-account:open" onClick={() => setOpen(true)}>
+            {linked ? t('account.update') : t('account.connect')}
+          </Button>
+          {linked ? (
+            <Button icon="trash" navId="settings-account:forget" onClick={() => sessionActions.forgetAccount()}>
+              {t('account.forget')}
+            </Button>
+          ) : null}
+        </div>
+      )}
     </Group>
   );
 }
