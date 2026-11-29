@@ -77,18 +77,34 @@
   top: calc(var(--safe-y) + 6rem);
 }
 
+/* Demo cue: same size/position model as the real renderers (fractions of the picture height). */
 .player__cue {
   position: absolute;
   left: 50%;
-  bottom: 14%;
+  bottom: var(--cue-bottom, 12%);
   transform: translateX(-50%);
   z-index: 3;
   white-space: nowrap;
+  font-size: var(--cue-size, 6.8vh);
+  line-height: 1.25;
   transition: bottom var(--duration-base) var(--ease-standard);
 }
 
 .player.is-chrome .player__cue {
-  bottom: 30%;
+  bottom: max(30%, var(--cue-bottom, 12%));
+}
+
+/* Browser-rendered subtitles (<track>): size and look; position comes from each cue's line. */
+.lumio-video::cue {
+  font-size: var(--cue-size, 6.8vh);
+  line-height: 1.25;
+  color: #fff;
+  background: rgb(0 0 0 / 0.75);
+}
+
+.lumio-video[data-cue-bg='false']::cue {
+  background: transparent;
+  text-shadow: 0 0 0.12em #000, 0 0 0.12em #000, 0.06em 0.06em 0.12em #000;
 }
 
 .player__center {

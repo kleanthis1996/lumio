@@ -141,6 +141,8 @@ if (typeof window !== 'undefined') {
     phase: () => playerStore.getState().session.phase,
     recoveries: () => playerStore.getState().session.stats.recoveries,
     engineStatus: () => playerStore.getState().engine.status,
+    position: () => playerStore.getState().engine.position,
+    audio: () => playerStore.getState().engine.audioTracks.map((t) => `${t.language}${t.selected ? '*' : ''}`).join(','),
     allocated: () => engine !== null,
   };
 }

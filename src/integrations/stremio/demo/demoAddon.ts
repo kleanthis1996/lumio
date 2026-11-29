@@ -95,20 +95,22 @@ function demoStreams(videoId: string, title: DemoTitle): RawStream[] {
   const streams: RawStream[] = [
     {
       name: 'LUMIO Demo\n4K',
-      description: `Simulated stream · 2160p · HDR10 · HEVC · Dolby Atmos · English\n💾 ${(title.runtimeMin * 0.14).toFixed(1)} GB`,
-      url: `${base}&q=2160${hashString(title.slug) % 3 === 1 ? '&failAfter=45' : ''}`,
+      description: `Simulated stream · 2160p · HDR10 · HEVC · Dolby Atmos · Multi audio (Greek, English)\n💾 ${(title.runtimeMin * 0.14).toFixed(1)} GB`,
+      // Greek is the stream's default track here, so the English-first choice is visible.
+      url: `${base}&q=2160&audio=el,en${hashString(title.slug) % 3 === 1 ? '&failAfter=45' : ''}`,
       behaviorHints: { bingeGroup: 'lumio-demo-2160', filename: `${title.slug}.2160p.HDR10.HEVC.Atmos.mp4`, videoSize: Math.round(title.runtimeMin * 0.14 * 1024 ** 3) },
     },
     {
       name: 'LUMIO Demo\n1080p',
       description: `Simulated stream · 1080p · H.264 · AAC 5.1 · Multi audio (English, Greek)\n💾 ${(title.runtimeMin * 0.035).toFixed(1)} GB`,
-      url: `${base}&q=1080`,
+      url: `${base}&q=1080&audio=en,el`,
       behaviorHints: { bingeGroup: 'lumio-demo-1080', filename: `${title.slug}.1080p.H264.AAC.mp4`, videoSize: Math.round(title.runtimeMin * 0.035 * 1024 ** 3) },
     },
     {
       name: 'LUMIO Demo\n720p',
-      description: 'Simulated stream · 720p · H.264 · AAC · Greek',
-      url: `${base}&q=720`,
+      description: 'Simulated stream · 720p · H.264 · AAC · Multi audio (French, Greek)',
+      // No English track: the fallback order applies.
+      url: `${base}&q=720&audio=fr,el`,
       behaviorHints: { bingeGroup: 'lumio-demo-720', filename: `${title.slug}.720p.H264.AAC.mp4` },
     },
     {
@@ -124,7 +126,7 @@ function demoStreams(videoId: string, title: DemoTitle): RawStream[] {
   if (hashString(title.slug) % 3 === 0) {
     streams.unshift({
       name: 'LUMIO Demo\n4K DV',
-      description: 'Simulated stream · 2160p · Dolby Vision · HEVC · Atmos (unavailable by design)',
+      description: 'Simulated stream · 2160p · Dolby Vision · HEVC · Atmos · English (unavailable by design)',
       url: `mock://lumio-demo-fail/${encodeURIComponent(videoId)}?duration=${seconds}&q=2160&fail=source-unavailable`,
       behaviorHints: { bingeGroup: 'lumio-demo-dv', filename: `${title.slug}.2160p.DV.HEVC.Atmos.mp4` },
     });

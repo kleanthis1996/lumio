@@ -123,7 +123,7 @@ Full command list: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). In the original
 | Experience levels Standard / Advanced / Expert, explanation dialog, optional PIN, action-level permission checks | **Working** |
 | Smart Play: fetch → validate → rank (quality, format, device support, declared audio language) → attempt → automatic fallback | **Working** (unit + e2e tested) |
 | Mid-playback failure detection (player errors, 30 s stalls) and recovery at the same position | **Working** (unit + e2e tested with the demo source that fails at 45 s) |
-| Independent app / audio / subtitle language preferences | **Working**; audio preference affects ranking of *declared* languages only |
+| Independent app / audio / subtitle language preferences; English-first audio with fallback (English → app language → stream default) and per-title hand picks; subtitle size / position / look applied live during playback (also from the player's Playback settings) | **Working** in the web layer and demo (unit + e2e tested); browser subtitle positioning measured in Chrome. Android Media3 parts (preferred audio languages, `SubtitleView` style) **syntax-checked, to test on the box**. LG webOS: not yet a target |
 | Remote navigation: top bar, rows with memory, focus restoration, focus traps, focus captions, visible Back, text size | **Working** (e2e tested by keyboard) |
 | Addon protocol (manifest validation, catalogs, search, meta, streams, subtitles) against real HTTP addons | **Working** |
 | Browser playback of direct HTTP(S) MP4/WebM | **Implemented**; exercised only with the fixture addon’s optional sample video |

@@ -44,6 +44,13 @@ const goto = async (path, ms = 900) => {
   }, path);
   await wait(ms);
 };
+/** Shows the player controls (as moving the remote would), then opens "Subtitles & audio". */
+const openTracks = async () => {
+  await page.mouse.move(400 + Math.random() * 50, 300);
+  await page.waitForSelector('[data-nav-id="player:tracks"]', { timeout: 3000 });
+  await page.evaluate(() => document.querySelector('[data-nav-id="player:tracks"]').click());
+  await page.waitForSelector('.modal', { timeout: 3000 });
+};
 const introGone = (p = page) => p.waitForSelector('[data-testid="startup-intro"]', { state: 'detached', timeout: 8000 });
 const debug = (fn) => page.evaluate((f) => window.__lumioDebug[f](), fn);
 const shot = (name) => page.screenshot({ path: join(root, 'test/e2e/artifacts', `${name}.png`) }).catch(() => undefined);
@@ -212,6 +219,69 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await page.waitForSelector('.app', { timeout: 5000 });
     assert.equal(await debug('phase'), 'cancelled');
     assert.equal(await debug('engineStatus'), 'idle');
+  });
+
+  it('audio: English first, a hand-picked language is kept, preference changes apply live without restarting', async () => {
+    const status = () => page.textContent('[data-testid="audio-status"]');
+    await goto('/play/movie/lumiodemo%3Apaper-suns', 400);
+    await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
+    await page.waitForFunction(() => window.__lumioDebug.audio().includes('*'), null, { timeout: 5000 });
+    await page.waitForFunction(() => /en\*/.test(window.__lumioDebug.audio()), null, { timeout: 5000 });
+    await openTracks();
+    assert.match(await status(), /Preferred: English · Playing: English/);
+    // 3 + 8: pick Greek by hand — switches in place, position kept.
+    const before = await debug('position');
+    await page.click('.track-section:nth-of-type(1) .option:has-text("Greek")');
+    await page.waitForFunction(() => /el\*/.test(window.__lumioDebug.audio()));
+    assert.ok((await debug('position')) >= before, 'no restart, no position reset');
+    assert.equal(await debug('phase'), 'active');
+    // 7: reopening the title keeps the hand-picked Greek.
+    await goto('/', 600);
+    await goto('/play/movie/lumiodemo%3Apaper-suns', 400);
+    await page.waitForFunction(() => /el\*/.test(window.__lumioDebug.audio()), null, { timeout: 8000 });
+    await openTracks();
+    assert.match(await status(), /Playing: Greek.*your choice/);
+    // 4: changing the preferred language while playing applies at once (and replaces the hand pick).
+    await page.click('[data-nav-id="live-audio:el"]');
+    await page.click('[data-nav-id="live-audio:en"]');
+    await page.waitForFunction(() => /en\*/.test(window.__lumioDebug.audio()), null, { timeout: 3000 });
+    assert.equal(await debug('phase'), 'active');
+    const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:preferences')).data);
+    assert.equal(prefs.audio.language, 'en', 'saved for next time');
+    await press('Escape');
+  });
+
+  it('subtitles: clear gap above the bottom edge; size and position change live while playing', async () => {
+    await goto('/play/movie/lumiodemo%3Apaper-suns', 400);
+    await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
+    await openTracks();
+    await page.click('.track-section:nth-of-type(2) .option:has-text("English")');
+    const gap = async () =>
+      page.evaluate(() => {
+        const cue = document.querySelector('[data-testid="player-cue"]').getBoundingClientRect();
+        return { gap: (innerHeight - cue.bottom) / innerHeight, height: cue.height / innerHeight };
+      });
+    // Let the controls hide so the cue sits at its normal place.
+    await page.mouse.move(5, 5);
+    await page.waitForSelector('.player.is-hidden', { timeout: 8000 });
+    const standard = await gap();
+    assert.ok(standard.gap >= 0.1, `standard gap ${standard.gap.toFixed(3)} of the screen height`);
+    await openTracks();
+    await page.click('[data-nav-id="live-subpos:higher"]');
+    await page.click('[data-nav-id="live-subsize:small"]');
+    await press('Escape');
+    await page.waitForSelector('.player.is-hidden', { timeout: 8000 });
+    const higher = await gap();
+    assert.ok(higher.gap > standard.gap + 0.04, 'moved up immediately');
+    assert.ok(higher.height < standard.height, 'smaller immediately');
+    assert.equal(await debug('phase'), 'active', 'no restart');
+    const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:preferences')).data);
+    assert.deepEqual([prefs.subtitles.position, prefs.subtitles.size], ['higher', 'small']);
+    // Restore the defaults for the following tests.
+    await openTracks();
+    await page.click('[data-nav-id="live-subpos:standard"]');
+    await page.click('[data-nav-id="live-subsize:large"]');
+    await press('Escape');
   });
 
   it('Standard users cannot reach technical tools by URL', async () => {

@@ -24,7 +24,7 @@ import {
 } from '../../stores/experience';
 import { libraryActions, libraryStore } from '../../stores/library';
 import { clearPlaybackHistory, getPlayback } from '../../stores/playback';
-import { preferencesStore, resetPreferences, setPreference, type Resolution, type SubtitleSize, type StartupAnimation, type TextSize, type TrailerMode, type TvPreview } from '../../stores/preferences';
+import { preferencesStore, resetPreferences, setPreference, type Resolution, type SubtitleSize, type StartupAnimation, type SubtitlePosition, type TextSize, type TrailerMode, type TvPreview } from '../../stores/preferences';
 import { sessionActions, sessionStore } from '../../stores/session';
 import { perfActions, perfStore } from '../../stores/performance';
 import type { PerfMode } from '../../performance/budget';
@@ -98,9 +98,9 @@ function LanguageSection() {
           label={t('settings.language.audio')}
           value={audio}
           options={[
-            { value: 'auto', label: t('settings.language.auto') },
-            { value: 'el', label: t('lang.greek') },
             { value: 'en', label: t('lang.english') },
+            { value: 'el', label: t('lang.greek') },
+            { value: 'auto', label: t('settings.language.original') },
           ]}
           onChange={(v) => setPreference('audio', { language: v })}
         />
@@ -139,8 +139,20 @@ function SubtitlesSection() {
         ]}
         onChange={(v) => setPreference('subtitles', { size: v })}
       />
+      <Choice<SubtitlePosition>
+        rowId="pref-subpos"
+        label={t('settings.subtitles.position')}
+        description={t('settings.subtitles.positionHint')}
+        value={s.position}
+        options={[
+          { value: 'lower', label: t('settings.subtitles.position.lower') },
+          { value: 'standard', label: t('settings.subtitles.position.standard') },
+          { value: 'higher', label: t('settings.subtitles.position.higher') },
+        ]}
+        onChange={(v) => setPreference('subtitles', { position: v })}
+      />
       <Toggle checked={s.background} label={t('settings.subtitles.background')} onChange={(v) => setPreference('subtitles', { background: v })} />
-      <div className={`subtitle-preview subtitle-preview--${s.size} ${s.background ? 'has-bg' : ''}`}>
+      <div className={`subtitle-preview subtitle-preview--${s.size} subtitle-preview--${s.position} ${s.background ? 'has-bg' : ''}`}>
         <span>{t('settings.subtitles.sample')}</span>
       </div>
     </Group>

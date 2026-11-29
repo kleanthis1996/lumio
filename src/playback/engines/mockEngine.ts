@@ -1,4 +1,4 @@
-import { PlaybackError, type LoadOptions, type PlaybackCapabilities, type PlaybackEngine, type PlaybackErrorKind, type PlaybackSource } from '../types';
+import { PlaybackError, type AudioTrack, type LoadOptions, type PlaybackCapabilities, type PlaybackEngine, type PlaybackErrorKind, type PlaybackSource, type SubtitleStyle } from '../types';
 import { EngineEmitter } from './base';
 
 /**
@@ -39,7 +39,10 @@ export class MockPlaybackEngine extends EngineEmitter implements PlaybackEngine 
     this.failAfter = Number.isFinite(failAfter) && failAfter > 0 ? failAfter : null;
     this.failAfterKind = (url.searchParams.get('failAfterKind') as PlaybackErrorKind | null) ?? 'network';
     this.bufferedOnce = false;
-    this.emit({ status: 'loading', position: 0, duration, buffered: 0, simulated: true, error: undefined });
+    // Simulated audio tracks: `audio=el,en` → tracks in that order, the first being the stream's default.
+    const audio = (url.searchParams.get('audio') ?? '').split(',').filter((l) => /^[a-z]{2,3}$/.test(l));
+    const audioTracks: AudioTrack[] = audio.map((language, i) => ({ id: `m${i}`, language, label: language.toUpperCase(), channels: 2, selected: i === 0 }));
+    this.emit({ status: 'loading', position: 0, duration, buffered: 0, simulated: true, error: undefined, audioTracks });
 
     await new Promise<void>((resolve, reject) => {
       const t = setTimeout(resolve, MockPlaybackEngine.startupMs);
@@ -115,6 +118,19 @@ export class MockPlaybackEngine extends EngineEmitter implements PlaybackEngine 
 
   setSubtitleTrack() {
     /* Simulated subtitles are rendered by the player UI as sample cues. */
+  }
+
+  /** Switching keeps the clock running: no restart, no position change. */
+  setAudioTrack(id: string) {
+    if (!this.state.audioTracks.some((t) => t.id === id)) return;
+    this.emit({ audioTracks: this.state.audioTracks.map((t) => ({ ...t, selected: t.id === id })) });
+  }
+
+  /** The player UI draws the simulated cue from the same style. */
+  subtitleStyle: SubtitleStyle | null = null;
+  setSubtitleStyle(style: SubtitleStyle) {
+    this.subtitleStyle = style;
+    return true;
   }
 
   attach() {

@@ -164,6 +164,24 @@ class LumioBridge(
     @JavascriptInterface fun setVolume(volume: Double) = onMain { if (volume.isFinite()) player.setVolume(volume.coerceIn(0.0, 1.0).toFloat()) }
     @JavascriptInterface fun setMuted(muted: Boolean) = onMain { player.setMuted(muted) }
     @JavascriptInterface fun setAudioTrack(id: String) = onMain { player.selectAudioTrack(id.take(64)) }
+
+    /** Optional in protocol v1: {"textFraction","bottomFraction","background"}; values clamped. */
+    @JavascriptInterface
+    fun setSubtitleStyle(json: String) {
+        val o = runCatching { JSONObject(json.take(500)) }.getOrNull() ?: return
+        val text = o.optDouble("textFraction", 0.068).takeIf { it.isFinite() }?.coerceIn(0.03, 0.1) ?: 0.068
+        val bottom = o.optDouble("bottomFraction", 0.12).takeIf { it.isFinite() }?.coerceIn(0.0, 0.3) ?: 0.12
+        val background = o.optBoolean("background", true)
+        onMain { player.setSubtitleStyle(text.toFloat(), bottom.toFloat(), background) }
+    }
+
+    /** Optional in protocol v1: JSON array of ISO 639-1/2 codes, most preferred first. */
+    @JavascriptInterface
+    fun setAudioPreferences(json: String) {
+        val arr = runCatching { JSONArray(json.take(200)) }.getOrNull() ?: return
+        val langs = (0 until minOf(arr.length(), 5)).mapNotNull { arr.optString(it).takeIf { l -> Regex("^[a-z]{2,3}$").matches(l) } }
+        onMain { player.setPreferredAudioLanguages(langs) }
+    }
     @JavascriptInterface fun unload() = onMain { player.unload() }
     @JavascriptInterface fun release() = onMain { player.unload() } // the Activity owns the real release
 

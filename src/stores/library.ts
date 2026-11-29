@@ -42,14 +42,17 @@ interface LibraryState {
   progress: Record<string, VideoProgress>;
   watched: Record<string, number>;
   continueWatching: ContinueEntry[];
+  /** Audio language the viewer picked by hand, per title (ISO 639-1). Respected while available. */
+  audioChoice: Record<string, string>;
 }
 
 export const WATCHED_THRESHOLD = 0.92;
 const MAX_PROGRESS_ENTRIES = 500;
 const MAX_CONTINUE = 40;
+const MAX_AUDIO_CHOICES = 200;
 
 export const libraryStore = createStore<LibraryState>(
-  { list: [], progress: {}, watched: {}, continueWatching: [] },
+  { list: [], progress: {}, watched: {}, continueWatching: [], audioChoice: {} },
   {
     persist: {
       key: 'library',
@@ -71,7 +74,9 @@ export const libraryStore = createStore<LibraryState>(
         const continueWatching = is.array(raw.continueWatching)
           ? raw.continueWatching.filter((c): c is ContinueEntry => is.record(c) && is.string(c.metaId) && is.string(c.videoId) && is.string(c.name))
           : [];
-        return { list, progress, watched, continueWatching };
+        const audioChoice: Record<string, string> = {};
+        if (is.record(raw.audioChoice)) for (const [k, v] of Object.entries(raw.audioChoice)) if (is.string(v) && /^[a-z]{2,3}$/.test(v)) audioChoice[k] = v;
+        return { list, progress, watched, continueWatching, audioChoice };
       },
     },
   },
@@ -153,6 +158,18 @@ export const libraryActions = {
         ].slice(0, MAX_CONTINUE);
       }
       return { progress, watched, continueWatching };
+    });
+  },
+
+  /** Remember (or forget, with null) the audio language chosen by hand for a title. */
+  setAudioChoice(metaId: string, language: string | null) {
+    libraryStore.setState((s) => {
+      const next = { ...s.audioChoice };
+      delete next[metaId];
+      if (language && /^[a-z]{2,3}$/.test(language)) next[metaId] = language;
+      const keys = Object.keys(next);
+      for (const k of keys.slice(0, Math.max(0, keys.length - MAX_AUDIO_CHOICES))) delete next[k];
+      return { audioChoice: next };
     });
   },
 

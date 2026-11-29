@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { goBack, navigate, paths } from '../../app/router';
-import { Button } from '../../components/buttons/Button';
+import { Button, Chip } from '../../components/buttons/Button';
 import { ErrorState, Spinner } from '../../components/feedback/Feedback';
 import { Icon } from '../../components/icons';
 import { Modal } from '../../components/overlays/Modal';
@@ -10,12 +10,13 @@ import { languageLabel, useT } from '../../i18n';
 import { fetchSubtitles } from '../../integrations/stremio/subtitles/subtitles';
 import type { MetaDetail, Subtitle, Video } from '../../integrations/stremio/types';
 import { focusManager } from '../../navigation/focusManager';
-import { pickAudioTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
+import { audioLanguageOrder, chooseAudioTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
 import { useResource } from '../../services/resource';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { libraryActions, libraryStore } from '../../stores/library';
 import { getPlayback, playerStore, setNowPlaying } from '../../stores/playback';
-import { preferencesStore, setPreference } from '../../stores/preferences';
+import { preferencesStore, setPreference, SUBTITLE_BOTTOM, SUBTITLE_TEXT, type SubtitlePosition, type SubtitleSize } from '../../stores/preferences';
+import type { AudioPref } from '../../playback/tracks';
 import { toast } from '../../stores/ui';
 import { formatDuration } from '../../utils/format';
 import { nextEpisode, resolvePlayTarget } from '../details/playTarget';
@@ -97,7 +98,6 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
   const [panel, setPanel] = useState<'none' | 'tracks' | 'sources'>('none');
   const [subtitle, setSubtitle] = useState<Subtitle | null>(null);
   const autoSubDone = useRef(false);
-  const autoAudioDone = useRef<string | null>(null);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
 
   const { video, startAt } = useMemo(() => {
@@ -203,13 +203,29 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
     [subtitles, embeddedUrls, subPrefs.language, tr, t, current],
   );
 
-  // Automatic subtitle choice from the preference — once per session, never silently another language.
+  // Automatic subtitle choice from the preference — at start, and again whenever the preference
+  // changes (Settings or the player panel), never silently another language. A pick from the
+  // list sets the preference too; that pick is kept as it is.
+  const appliedSubPref = useRef(subPrefs.language);
+  const subPickedByHand = useRef(false);
+  useEffect(() => {
+    if (appliedSubPref.current !== subPrefs.language) {
+      appliedSubPref.current = subPrefs.language;
+      if (subPickedByHand.current) subPickedByHand.current = false;
+      else autoSubDone.current = false;
+    }
+  }, [subPrefs.language]);
   useEffect(() => {
     if (autoSubDone.current || session.phase !== 'active' || addonSubs.isLoading) return;
     autoSubDone.current = true;
+    if (subPrefs.language === 'off') {
+      setSubtitle(null);
+      return;
+    }
     const wanted = wantedSubtitleLanguage(subPrefs.language, tr.locale, current?.quality.languages ?? []);
     const choice = pickSubtitle(subtitles, wanted);
     if (choice.status === 'matched') setSubtitle(choice.subtitle);
+    else if (choice.status === 'off') setSubtitle(null);
     else if (choice.status === 'unavailable') toast(t('player.subtitlesUnavailable', { language: languageLabel(choice.wanted ?? '', tr) }));
   }, [session.phase, addonSubs.isLoading, subtitles, subPrefs.language, tr, t, current]);
 
@@ -218,20 +234,51 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
     engine.setSubtitleTrack(subtitle?.url ?? null, subtitle?.lang);
   }, [subtitle, engine, state.simulated]);
 
-  // Audio tracks (native player only): apply the preferred language once per source.
+  // Subtitle size, position and look: applied live through the engine's own renderer.
+  const subtitleStyle = useMemo(() => ({ textFraction: SUBTITLE_TEXT[subPrefs.size], bottomFraction: SUBTITLE_BOTTOM[subPrefs.position], background: subPrefs.background }), [subPrefs.size, subPrefs.position, subPrefs.background]);
+  const [styleApplied, setStyleApplied] = useState(true);
+  useEffect(() => {
+    setStyleApplied(engine.setSubtitleStyle?.(subtitleStyle) ?? false);
+  }, [engine, subtitleStyle, session.current?.candidate.id]);
+
+  // Audio: the preferred language (English by default) unless the viewer picked one by hand for
+  // this title; fallbacks only among tracks the stream really has. Re-evaluated whenever the
+  // tracks, the preference or the hand-picked language change — so Settings apply at once.
   const tracks = state.audioTracks;
   const canSwitchAudio = tracks.length > 1 && engine.canSwitchAudio();
+  const manualAudio = libraryStore.use((s) => s.audioChoice[meta.id] ?? null);
+  const preferredAudio = preferredAudioLanguage(audioPref);
+  useEffect(() => {
+    engine.setAudioPreferences?.(audioLanguageOrder(preferredAudio, tr.locale, manualAudio));
+  }, [engine, preferredAudio, manualAudio, tr.locale]);
+  // A preference changed while watching is an explicit wish: it replaces this title's hand pick.
+  const lastAudioPref = useRef(audioPref);
+  useEffect(() => {
+    if (lastAudioPref.current === audioPref) return;
+    lastAudioPref.current = audioPref;
+    if (libraryStore.getState().audioChoice[meta.id]) libraryActions.setAudioChoice(meta.id, null);
+  }, [audioPref, meta.id]);
+  const audioDecision = useMemo(() => chooseAudioTrack(tracks, { preferred: preferredAudio, manual: manualAudio, appLocale: tr.locale }), [tracks, preferredAudio, manualAudio, tr.locale]);
+  const attempted = useRef<string | null>(null);
+  const announced = useRef<string | null>(null);
   useEffect(() => {
     const sourceId = session.current?.candidate.id ?? null;
-    if (!canSwitchAudio || !sourceId || autoAudioDone.current === sourceId) return;
-    autoAudioDone.current = sourceId;
-    const wanted = preferredAudioLanguage(audioPref);
-    const choice = pickAudioTrack(tracks, wanted);
-    if (choice) engine.setAudioTrack(choice.id);
-    else if (wanted && tracks.some((x) => x.language) && !tracks.some((x) => toIso1(x.language) === wanted)) {
-      toast(t('player.audioUnavailable', { language: languageLabel(wanted, tr) }));
+    if (!canSwitchAudio || !sourceId || !audioDecision.track) return;
+    if (audioDecision.switchNeeded) {
+      const key = `${sourceId}|${audioDecision.track.id}|${audioPref}|${manualAudio ?? ''}`;
+      if (attempted.current === key) return; // the engine refused it once; do not loop
+      attempted.current = key;
+      engine.setAudioTrack(audioDecision.track.id);
     }
-  }, [canSwitchAudio, tracks, audioPref, engine, session.current, t, tr]);
+    const missing = preferredAudio && audioDecision.reason !== 'preferred' && audioDecision.reason !== 'manual' && tracks.some((x) => x.language);
+    const noteKey = `${sourceId}|${audioPref}`;
+    if (missing && announced.current !== noteKey) {
+      announced.current = noteKey;
+      const playingLang = audioDecision.track.language;
+      toast(playingLang ? t('player.audioFallback', { language: languageLabel(preferredAudio!, tr), playing: languageLabel(playingLang, tr) }) : t('player.audioUnavailable', { language: languageLabel(preferredAudio!, tr) }));
+    }
+  }, [canSwitchAudio, audioDecision, audioPref, manualAudio, preferredAudio, tracks, engine, session.current, t, tr]);
+  const playingAudio = tracks.find((x) => x.selected);
 
   const playing = state.status === 'playing' || state.status === 'buffering';
   const active = session.phase === 'active';
@@ -346,7 +393,11 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
       ) : null}
 
       {state.simulated && active && subtitle ? (
-        <div className={`player__cue player__cue--${subPrefs.size} ${subPrefs.background ? 'has-bg' : ''}`}>{t('player.simulatedCue', { language: languageLabel(subtitle.lang, tr), time: formatDuration(state.position) })}</div>
+        <div
+          className={`player__cue ${subPrefs.background ? 'has-bg' : ''}`}
+          data-testid="player-cue"
+          style={{ ['--cue-bottom' as string]: `${subtitleStyle.bottomFraction * 100}%`, ['--cue-size' as string]: `${subtitleStyle.textFraction * 100}vh` }}
+        >{t('player.simulatedCue', { language: languageLabel(subtitle.lang, tr), time: formatDuration(state.position) })}</div>
       ) : null}
 
       {busy ? (
@@ -490,6 +541,15 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
           <section className="track-section">
             <h3 className="track-section__title">{t('player.audio')}</h3>
             {canSwitchAudio ? (
+              <p className="track-section__note" data-testid="audio-status">
+                {t('player.audioStatus', {
+                  preferred: preferredAudio ? languageLabel(preferredAudio, tr) : t('settings.language.original'),
+                  playing: playingAudio?.language ? languageLabel(playingAudio.language, tr) : t('player.audioTrackN', { n: tracks.indexOf(playingAudio!) + 1 }),
+                })}
+                {manualAudio ? ` ${t('player.audioChosenHere')}` : ''}
+              </p>
+            ) : null}
+            {canSwitchAudio ? (
               <div className="option-list">
                 {tracks.map((a, i) => (
                   <button
@@ -500,8 +560,8 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
                     data-nav-id={`audio:${a.id}`}
                     onClick={() => {
                       engine.setAudioTrack(a.id);
-                      const iso = toIso1(a.language);
-                      if (iso === 'el' || iso === 'en') setPreference('audio', { language: iso });
+                      // Remembered for this title only; the preferred language stays as it is.
+                      libraryActions.setAudioChoice(meta.id, a.language ? toIso1(a.language) : null);
                       setPanel('none');
                     }}
                   >
@@ -529,6 +589,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
                 data-nav-autofocus={!subtitle ? '' : undefined}
                 onClick={() => {
                   setSubtitle(null);
+                  if (subPrefs.language !== 'off') subPickedByHand.current = true;
                   setPreference('subtitles', { language: 'off' });
                   setPanel('none');
                 }}
@@ -547,7 +608,10 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
                   onClick={() => {
                     setSubtitle(s);
                     const iso = toIso1(s.lang);
-                    if (iso === 'el' || iso === 'en') setPreference('subtitles', { language: iso });
+                    if ((iso === 'el' || iso === 'en') && iso !== subPrefs.language) {
+                      subPickedByHand.current = true;
+                      setPreference('subtitles', { language: iso });
+                    }
                     setPanel('none');
                   }}
                 >
@@ -560,6 +624,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
               ))}
             </div>
           </section>
+          <PlaybackSettings styleApplied={styleApplied || state.simulated} />
         </Modal>
       ) : null}
 
@@ -578,5 +643,52 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The same preferences as Settings (one store), reachable without leaving the film. Every change
+ * is saved and applied to the playing film at once.
+ */
+function PlaybackSettings({ styleApplied }: { styleApplied: boolean }) {
+  const { t } = useT();
+  const audio = preferencesStore.use((s) => s.audio.language);
+  const subs = preferencesStore.use((s) => s.subtitles);
+  const chips = <T extends string>(rowId: string, value: T, options: { value: T; label: string }[], onChange: (v: T) => void) => (
+    <div className="chip-row" data-nav-row={rowId}>
+      {options.map((o) => (
+        <Chip key={o.value} selected={o.value === value} navId={`${rowId}:${o.value}`} onClick={() => onChange(o.value)}>
+          {o.label}
+        </Chip>
+      ))}
+    </div>
+  );
+  return (
+    <section className="track-section track-section--settings">
+      <h3 className="track-section__title">{t('player.settingsTitle')}</h3>
+      <span className="track-section__label">{t('settings.language.audio')}</span>
+      {chips<AudioPref>('live-audio', audio, [
+        { value: 'en', label: t('lang.english') },
+        { value: 'el', label: t('lang.greek') },
+        { value: 'auto', label: t('settings.language.original') },
+      ], (v) => setPreference('audio', { language: v }))}
+      <span className="track-section__label">{t('settings.subtitles.size')}</span>
+      {chips<SubtitleSize>('live-subsize', subs.size, [
+        { value: 'small', label: t('settings.size.small') },
+        { value: 'medium', label: t('settings.size.medium') },
+        { value: 'large', label: t('settings.size.large') },
+      ], (v) => setPreference('subtitles', { size: v }))}
+      <span className="track-section__label">{t('settings.subtitles.position')}</span>
+      {chips<SubtitlePosition>('live-subpos', subs.position, [
+        { value: 'lower', label: t('settings.subtitles.position.lower') },
+        { value: 'standard', label: t('settings.subtitles.position.standard') },
+        { value: 'higher', label: t('settings.subtitles.position.higher') },
+      ], (v) => setPreference('subtitles', { position: v }))}
+      {chips<'on' | 'off'>('live-subbg', subs.background ? 'on' : 'off', [
+        { value: 'on', label: t('settings.subtitles.backgroundOn') },
+        { value: 'off', label: t('settings.subtitles.backgroundOff') },
+      ], (v) => setPreference('subtitles', { background: v === 'on' }))}
+      {!styleApplied ? <p className="track-section__note">{t('player.styleNeedsUpdate')}</p> : null}
+    </section>
   );
 }

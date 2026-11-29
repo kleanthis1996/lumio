@@ -69,16 +69,78 @@ The orchestrator subscribes to the engine. While a session is *active*:
 | `HtmlVideoEngine` | `engines/htmlVideoEngine.ts` | **Real for direct HTTP(S)** sources the browser can decode (MP4/WebM; HLS only where natively supported, e.g. Safari). Maps `MediaError` codes to `PlaybackError`. Loads WebVTT/SRT subtitles. Cannot send custom headers (`proxyHeaders`) and cannot play torrents. |
 | `RoutingEngine` | `engines/routingEngine.ts` | Delegates by source kind; ranking uses the capabilities of the delegate that would play each candidate. |
 | `NativeBridgeEngine` | `engines/nativeBridgeEngine.ts` | **Implemented and unit-tested against a fake host** (`test/unit/native-bridge.test.ts`): protocol-version check, capability validation, load confirmed only by the host, abort, error mapping, mid-play recovery through Smart Play, audio tracks, sink restore. Used automatically when `window.LumioNative` exists. |
-| Android Media3 player | `android/app/…/playback/Media3Player.kt` | **Source written, not compiled or run** (no Android SDK here). HTTP(S)/HLS, MKV/HEVC/HDR as reported by the device, audio-track selection, addon subtitles. |
+| Android Media3 player | `android/app/…/playback/Media3Player.kt` | **Built and running on the owner's Android TV box.** HTTP(S)/HLS, MKV/HEVC/HDR as reported by the device, audio-track selection, addon subtitles. Live subtitle style and preferred audio languages were added later and are syntax-checked only until the next APK build. |
 | Native torrent engine | — | **Not implemented.** Options evaluated in `ANDROID_TV.md`. |
 
 LUMIO does **not** fake torrent support: torrent candidates are always listed as ineligible with the reason "Torrent sources need a native streaming engine".
 
-## Audio tracks
-Engines that can read a stream's audio tracks fill `EngineState.audioTracks` (the native player does; the browser `<video>` engine cannot). `pickAudioTrack` (`tracks.ts`) selects the preferred audio language once per source; if the stream declares languages but not the preferred one, the player says so. Subtitles & audio lists the tracks for manual choice.
+## Audio language
+
+There is one source of truth: `preferences.audio.language` (`en` by default; `el`; `auto` = "Original
+language"). Separately, `library.audioChoice[titleId]` holds a language the viewer picked by hand for
+one title.
+
+`chooseAudioTrack` (`tracks.ts`, unit-tested) decides among the tracks the stream really has, in
+this order:
+
+1. the hand-picked language for this title;
+2. the preferred language;
+3. English, then the app language;
+4. the stream's default track.
+
+It never selects a language the stream does not contain. The player re-runs the decision whenever
+the tracks, the preference or the hand pick change. That covers a new source after a recovery, and
+a change in Settings or in the player's Playback settings. A change of preference while watching
+replaces that title's hand pick. The Subtitles & audio panel shows "Preferred: … · Playing: …",
+and a toast explains a fallback (for example, "English audio isn't in this version — playing
+Greek").
+
+| Engine | Audio tracks | How the preference reaches it |
+| --- | --- | --- |
+| Media3 (Android TV) | Read and switched with `TrackSelectionOverride`, without a reload | `setPreferredAudioLanguages` (bridge `setAudioPreferences`), so the first frame already uses English when it exists |
+| HTML `<video>` | `HTMLMediaElement.audioTracks` where the browser has it (webOS/Tizen/Safari; not desktop Chrome) | Enables the first preferred track when tracks appear |
+| Simulated | `mock://…&audio=el,en` (demo streams: 4K Greek+English with Greek as default, 1080p English+Greek, 720p French+Greek) | — |
+
+Upgrading users: preferences v3 changes a stored `auto` (the old default, which nobody chose) to
+`en` once. Explicit Greek or English stays. Choosing "Original" afterwards is kept.
+
+## Subtitles: size, position, appearance
+
+Defined once in `preferences.subtitles` (`size`, `position`, `background`) and turned into fractions
+of the picture height:
+
+- `SUBTITLE_TEXT`: 4.5 / 5.5 / 6.8 %.
+- `SUBTITLE_BOTTOM`: Lower 8 %, Standard 12 %, Higher 18 %. The 5 % overscan safe area plus clear
+  breathing room, never near the picture's centre.
+
+Fractions work on any screen size, resolution or aspect ratio. The style is applied live through
+each engine's own renderer (`engine.setSubtitleStyle`):
+
+| Engine | Mechanism | Verified |
+| --- | --- | --- |
+| Media3 | `SubtitleView.setBottomPaddingFraction`, `setFractionalTextSize`, `CaptionStyleCompat` (dark box, or white with a black outline); embedded font sizes ignored so the viewer's size wins; for embedded and external subtitles alike | Syntax-checked; to test on the box |
+| HTML `<video>` | WebVTT cue `line` (percentage, bottom-aligned, `snapToLines=false`) plus `::cue` size and look; the track is re-shown so a cue already on screen moves at once | Measured in Chrome: 11.8 % gap at Standard, 17.3 % at Higher; text height 6.2 % → 4.1 % |
+| Simulated | CSS variables from the same fractions | e2e |
+
+An older Android host app without the new bridge methods returns `false`. The panel then says that
+the TV app must be updated, instead of pretending the change applied.
+
+Live application: the player observes the preference store, so changes from Settings or from the
+panel's **Playback settings** (preferred audio, subtitle size, position, background) take effect on
+the playing film, are saved, and persist. Changing the subtitle *language* preference re-runs the
+automatic subtitle choice. A subtitle picked from the list is kept as picked.
+
+Settings cannot be opened while a film is playing (leaving the player stops it), which is why the
+same controls are in the player.
+
+**Limitation (Android):** turning an *external* subtitle file on, off or to another file makes Media3
+rebuild the media item at the current position. There is a brief rebuffer, but the position is
+kept. Audio switches and style changes do not do this.
 
 ## Player UI (`features/playback/PlayerScreen.tsx`)
 Play/pause, ±10 s, seek bar (D-pad Left/Right), volume and mute, subtitles menu, Advanced Sources, next episode with an "Up next" countdown, fullscreen, auto-hiding controls, loading/buffering/error states. TV conventions: with controls hidden, Left/Right seek directly and any other key reveals the controls; Space / media keys play-pause; Back exits.
 
 ## Tests
+`test/unit/playback-prefs.test.ts` covers the audio choice (scenarios 1–3), the migration, the subtitle geometry, the engines applying changes live and older hosts reporting "cannot". The e2e tests cover English first, a hand pick kept on reopen, a live preference change without restart, and subtitle position and size changing live with a measured gap of at least 10 %.
+
 `test/unit/ranking.test.ts`, `test/unit/orchestrator.test.ts` (scripted engines: success, fallback, max attempts, timeout, non-specific errors, history, no-streams vs no-eligible, cancellation, manual choice, mock engine) and the e2e test that plays a demo title whose best source fails by design and verifies the fallback.

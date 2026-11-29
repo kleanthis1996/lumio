@@ -51,6 +51,47 @@ export function pickSubtitle(subtitles: Subtitle[], wanted: string | null): Subt
   return match ? { subtitle: match, wanted, status: 'matched' } : { subtitle: null, wanted, status: 'unavailable' };
 }
 
+export interface AudioDecision {
+  /** The track that should be playing (null when the stream reports no tracks). */
+  track: AudioTrack | null;
+  /** Why it was chosen. */
+  reason: 'manual' | 'preferred' | 'fallback' | 'stream-default' | 'none';
+  /** True when the track has to be switched (it is not the one playing now). */
+  switchNeeded: boolean;
+}
+
+/**
+ * Which audio track should play, among the tracks the stream really has (never another one):
+ *  1. the language the viewer picked by hand for this title (kept across sources and sessions);
+ *  2. the preferred language (English by default);
+ *  3. English, then the app language (sensible fallbacks for a Greek/English household);
+ *  4. otherwise the stream's own default track (usually the original language).
+ * `preferred = null` ("Original") skips 2-3 and keeps the stream's default.
+ */
+export function chooseAudioTrack(tracks: AudioTrack[], opts: { preferred: string | null; manual?: string | null; appLocale: string }): AudioDecision {
+  if (tracks.length === 0) return { track: null, reason: 'none', switchNeeded: false };
+  const current = tracks.find((t) => t.selected) ?? tracks[0];
+  const byLang = (lang: string | null | undefined) => (lang ? tracks.find((t) => toIso1(t.language) === lang) : undefined);
+  const decide = (track: AudioTrack, reason: AudioDecision['reason']): AudioDecision => ({ track, reason, switchNeeded: !track.selected });
+  const manual = byLang(opts.manual);
+  if (manual) return decide(manual, 'manual');
+  if (opts.preferred) {
+    const preferred = byLang(opts.preferred);
+    if (preferred) return decide(preferred, 'preferred');
+    for (const lang of ['en', opts.appLocale]) {
+      const t = byLang(lang);
+      if (t) return decide(t, 'fallback');
+    }
+  }
+  return { track: current, reason: 'stream-default', switchNeeded: false };
+}
+
+/** Languages in the order the native player should prefer them (Media3 preferred audio languages). */
+export function audioLanguageOrder(preferred: string | null, appLocale: string, manual?: string | null): string[] {
+  const order = [manual, preferred, ...(preferred ? ['en', appLocale] : [])].filter((x): x is string => !!x);
+  return [...new Set(order)];
+}
+
 /**
  * Choose the audio track matching the preference among the tracks the stream really has.
  * Returns null when there is no preference, no match, or the matching track is already selected.

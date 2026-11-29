@@ -9,6 +9,7 @@ import {
   type PlaybackErrorKind,
   type PlaybackSource,
   type SourceKind,
+  type SubtitleStyle,
   type VideoCodec,
 } from '../types';
 import { EngineEmitter } from './base';
@@ -42,6 +43,10 @@ export interface NativeBridge {
   setAudioTrack(id: string): void;
   unload(): void;
   release(): void;
+  /** Optional (newer hosts): `{"textFraction","bottomFraction","background"}`. */
+  setSubtitleStyle?(json: string): void;
+  /** Optional (newer hosts): JSON array of ISO 639-1 codes. */
+  setAudioPreferences?(json: string): void;
 }
 
 export type NativeEvent =
@@ -240,6 +245,17 @@ export class NativeBridgeEngine extends EngineEmitter implements PlaybackEngine 
   }
   setAudioTrack(id: string) {
     safe(() => this.bridge.setAudioTrack(id), undefined);
+  }
+  setSubtitleStyle(style: SubtitleStyle): boolean {
+    if (typeof this.bridge.setSubtitleStyle !== 'function') return false;
+    const clamp = (x: number, lo: number, hi: number) => (Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo);
+    const payload = { textFraction: clamp(style.textFraction, 0.03, 0.1), bottomFraction: clamp(style.bottomFraction, 0, 0.3), background: !!style.background };
+    return safe(() => (this.bridge.setSubtitleStyle!(JSON.stringify(payload)), true), false);
+  }
+  setAudioPreferences(languages: string[]) {
+    if (typeof this.bridge.setAudioPreferences !== 'function') return;
+    const clean = languages.filter((l) => /^[a-z]{2,3}$/.test(l)).slice(0, 5);
+    safe(() => this.bridge.setAudioPreferences!(JSON.stringify(clean)), undefined);
   }
   attach() {
     /* Video renders natively behind the WebView; nothing to mount in the DOM. */

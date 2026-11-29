@@ -1,4 +1,4 @@
-import type { EngineState, LoadOptions, PlaybackCapabilities, PlaybackEngine, PlaybackSource } from '../types';
+import type { EngineState, LoadOptions, PlaybackCapabilities, PlaybackEngine, PlaybackSource, SubtitleStyle } from '../types';
 
 /**
  * Delegates each source to the engine that can play it (e.g. demo `mock://` sources to the
@@ -11,6 +11,8 @@ export class RoutingEngine implements PlaybackEngine {
   private listeners = new Set<(s: EngineState) => void>();
   private unsubs: (() => void)[] = [];
   private container: HTMLElement | null = null;
+  private subtitleStyle: SubtitleStyle | null = null;
+  private audioLanguages: string[] = [];
 
   constructor(private readonly engines: PlaybackEngine[]) {
     if (engines.length === 0) throw new Error('RoutingEngine needs at least one engine');
@@ -45,6 +47,9 @@ export class RoutingEngine implements PlaybackEngine {
       this.active.attach(null);
       this.active = engine;
       engine.attach(this.container);
+      // Carry the current preferences over to the engine that takes over.
+      if (this.subtitleStyle) engine.setSubtitleStyle?.(this.subtitleStyle);
+      if (this.audioLanguages.length) engine.setAudioPreferences?.(this.audioLanguages);
     }
     return engine.load(source, options);
   }
@@ -69,6 +74,14 @@ export class RoutingEngine implements PlaybackEngine {
   }
   setAudioTrack(id: string) {
     this.active.setAudioTrack?.(id);
+  }
+  setSubtitleStyle(style: SubtitleStyle): boolean {
+    this.subtitleStyle = style;
+    return this.active.setSubtitleStyle?.(style) ?? false;
+  }
+  setAudioPreferences(languages: string[]) {
+    this.audioLanguages = languages;
+    this.engines.forEach((e) => e.setAudioPreferences?.(languages));
   }
   /** Whether the engine currently playing can switch audio tracks. */
   canSwitchAudio() {

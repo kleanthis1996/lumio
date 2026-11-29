@@ -22,7 +22,9 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
+import android.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -62,11 +64,17 @@ class Media3Player(
     private val main = Handler(Looper.getMainLooper())
     private val subtitles: SubtitleView = SubtitleView(context).also { view ->
         (surface.parent as android.view.ViewGroup).addView(view, 1) // above the surface, below the WebView
-        view.setUserDefaultStyle()
-        view.setUserDefaultTextSize()
+    }
+
+    // LUMIO defaults until the web layer sends the viewer's settings: large text, a clear gap
+    // above the bottom edge (TV safe area + breathing room), dark box behind the text.
+    init {
+        setSubtitleStyle(0.068f, 0.12f, true)
     }
 
     private var player: ExoPlayer? = null
+    /** Preferred audio languages (ISO 639-1, in order), applied to every source. */
+    private var audioLanguages: List<String> = listOf("en")
     private var current: LoadRequest? = null
     private var subtitle: Pair<String, String>? = null
     private var loadedReported = false
@@ -90,6 +98,9 @@ class Media3Player(
             .also {
                 it.addListener(this)
                 it.setVideoSurfaceView(surface)
+                it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
+                    .setPreferredAudioLanguages(*audioLanguages.toTypedArray())
+                    .build()
                 player = it
             }
     }
@@ -162,6 +173,41 @@ class Media3Player(
         val pos = p.currentPosition
         p.setMediaItem(mediaItem(req), pos)
         p.prepare()
+    }
+
+    /**
+     * Media3's own language preference: the first source frame already uses the preferred
+     * language when the stream has it (no audible switch). Only languages the stream contains
+     * can be selected; otherwise Media3 keeps its default track.
+     */
+    fun setPreferredAudioLanguages(languages: List<String>) {
+        audioLanguages = languages
+        player?.let {
+            it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
+                .setPreferredAudioLanguages(*languages.toTypedArray())
+                .build()
+        }
+    }
+
+    /**
+     * Subtitle size, distance from the bottom and look, applied live through SubtitleView
+     * (the native renderer: works for embedded and external subtitles alike).
+     * [bottomFraction] includes the TV safe area; [textFraction] is relative to the view height.
+     */
+    fun setSubtitleStyle(textFraction: Float, bottomFraction: Float, background: Boolean) {
+        subtitles.setApplyEmbeddedFontSizes(false)
+        subtitles.setFractionalTextSize(textFraction)
+        subtitles.setBottomPaddingFraction(bottomFraction)
+        subtitles.setStyle(
+            CaptionStyleCompat(
+                Color.WHITE,
+                if (background) Color.argb(191, 0, 0, 0) else Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                if (background) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                Color.BLACK,
+                null,
+            ),
+        )
     }
 
     fun selectAudioTrack(id: String) {

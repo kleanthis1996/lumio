@@ -4,6 +4,7 @@ import { createStore, is } from './createStore';
 export type Resolution = 2160 | 1080 | 720 | 480;
 export type TvPreview = 'responsive' | '1080p' | '4k';
 export type SubtitleSize = 'small' | 'medium' | 'large';
+export type SubtitlePosition = 'lower' | 'standard' | 'higher';
 export type TextSize = 'standard' | 'large' | 'xlarge';
 export type StartupAnimation = 'full' | 'short' | 'off';
 export type TrailerMode = 'off' | 'muted' | 'sound';
@@ -23,6 +24,8 @@ export interface Preferences {
     language: SubtitlePref;
     size: SubtitleSize;
     background: boolean;
+    /** Distance of the subtitles from the bottom edge (see SUBTITLE_BOTTOM). */
+    position: SubtitlePosition;
   };
   audio: {
     language: AudioPref;
@@ -42,8 +45,9 @@ export interface Preferences {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   playback: { maxResolution: 2160, preferHdr: true, autoplayNextEpisode: true, hideNotWebReady: true, maxAttempts: 3, manualSourceSelection: false },
-  subtitles: { language: 'auto', size: 'large', background: true },
-  audio: { language: 'auto' },
+  subtitles: { language: 'auto', size: 'large', background: true, position: 'standard' },
+  // English first: the most widely available audio track; Greek or "Original" can be chosen.
+  audio: { language: 'en' },
   appearance: { reduceMotion: false, textSize: 'standard', tvPreview: 'responsive', showRemoteOverlay: __DEV__, startupAnimation: 'short', startupSound: true, trailers: 'sound' },
 };
 
@@ -59,30 +63,37 @@ function mergeSection<T extends object>(defaults: T, raw: unknown): T {
 
 const oneOf = <T extends string | number>(value: T, allowed: readonly T[], fallback: T): T => (allowed.includes(value) ? value : fallback);
 
+/** Validates stored preferences and migrates older versions (see the v3 note). */
+export function restorePreferences(raw: unknown, version: number): Preferences | null {
+  if (!is.record(raw)) return null;
+  const merged: Preferences = {
+    playback: mergeSection(DEFAULT_PREFERENCES.playback, raw.playback),
+    subtitles: mergeSection(DEFAULT_PREFERENCES.subtitles, raw.subtitles),
+    audio: mergeSection(DEFAULT_PREFERENCES.audio, raw.audio),
+    appearance: mergeSection(DEFAULT_PREFERENCES.appearance, raw.appearance),
+  };
+  merged.playback.maxResolution = oneOf(merged.playback.maxResolution, [2160, 1080, 720, 480], 2160);
+  merged.playback.maxAttempts = Math.min(6, Math.max(1, Math.round(merged.playback.maxAttempts)));
+  merged.subtitles.language = oneOf(merged.subtitles.language, ['auto', 'el', 'en', 'off'], 'auto');
+  merged.subtitles.size = oneOf(merged.subtitles.size, ['small', 'medium', 'large'], 'large');
+  merged.audio.language = oneOf(merged.audio.language, ['auto', 'el', 'en'], 'en');
+  // v3: English became the default audio language. Earlier versions stored the old default
+  // ("auto") for everyone who never chose; those move to English. Greek/English choices stay.
+  if (version < 3 && merged.audio.language === 'auto') merged.audio.language = 'en';
+  merged.subtitles.position = oneOf(merged.subtitles.position, ['lower', 'standard', 'higher'], 'standard');
+  merged.appearance.textSize = oneOf(merged.appearance.textSize, ['standard', 'large', 'xlarge'], 'standard');
+  merged.appearance.startupAnimation = oneOf(merged.appearance.startupAnimation, ['full', 'short', 'off'], 'short');
+  merged.appearance.trailers = oneOf(merged.appearance.trailers, ['off', 'muted', 'sound'], 'sound');
+  merged.appearance.tvPreview = oneOf(merged.appearance.tvPreview, ['responsive', '1080p', '4k'], 'responsive');
+  return merged;
+}
+
 export const preferencesStore = createStore<Preferences>(DEFAULT_PREFERENCES, {
   persist: {
     key: 'preferences',
-    version: 2,
+    version: 3,
     pick: (s) => s,
-    restore: (raw) => {
-      if (!is.record(raw)) return null;
-      const merged: Preferences = {
-        playback: mergeSection(DEFAULT_PREFERENCES.playback, raw.playback),
-        subtitles: mergeSection(DEFAULT_PREFERENCES.subtitles, raw.subtitles),
-        audio: mergeSection(DEFAULT_PREFERENCES.audio, raw.audio),
-        appearance: mergeSection(DEFAULT_PREFERENCES.appearance, raw.appearance),
-      };
-      merged.playback.maxResolution = oneOf(merged.playback.maxResolution, [2160, 1080, 720, 480], 2160);
-      merged.playback.maxAttempts = Math.min(6, Math.max(1, Math.round(merged.playback.maxAttempts)));
-      merged.subtitles.language = oneOf(merged.subtitles.language, ['auto', 'el', 'en', 'off'], 'auto');
-      merged.subtitles.size = oneOf(merged.subtitles.size, ['small', 'medium', 'large'], 'large');
-      merged.audio.language = oneOf(merged.audio.language, ['auto', 'el', 'en'], 'auto');
-      merged.appearance.textSize = oneOf(merged.appearance.textSize, ['standard', 'large', 'xlarge'], 'standard');
-      merged.appearance.startupAnimation = oneOf(merged.appearance.startupAnimation, ['full', 'short', 'off'], 'short');
-      merged.appearance.trailers = oneOf(merged.appearance.trailers, ['off', 'muted', 'sound'], 'sound');
-      merged.appearance.tvPreview = oneOf(merged.appearance.tvPreview, ['responsive', '1080p', '4k'], 'responsive');
-      return merged;
-    },
+    restore: restorePreferences,
   },
 });
 
@@ -93,5 +104,13 @@ export function setPreference<K extends keyof Preferences>(section: K, changes: 
 export function resetPreferences() {
   preferencesStore.setState(DEFAULT_PREFERENCES);
 }
+
+/**
+ * Subtitle bottom gap as a fraction of the picture height. "Standard" = the TV safe area
+ * (5 %, overscan) plus clear breathing room; never so high that it covers the picture's centre.
+ */
+export const SUBTITLE_BOTTOM: Record<SubtitlePosition, number> = { lower: 0.08, standard: 0.12, higher: 0.18 };
+/** Subtitle text height as a fraction of the picture height (Media3's default is 0.0533). */
+export const SUBTITLE_TEXT: Record<SubtitleSize, number> = { small: 0.045, medium: 0.055, large: 0.068 };
 
 export const TEXT_SCALE: Record<TextSize, number> = { standard: 1, large: 1.125, xlarge: 1.25 };

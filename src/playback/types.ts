@@ -120,6 +120,16 @@ export interface LoadOptions {
   signal?: AbortSignal;
 }
 
+/** How subtitles look and where they sit; fractions of the picture height. */
+export interface SubtitleStyle {
+  /** Text height (0.045–0.07). */
+  textFraction: number;
+  /** Gap between the bottom of the picture and the last subtitle line (includes the TV safe area). */
+  bottomFraction: number;
+  /** Dark box behind the text; otherwise an outline keeps it readable. */
+  background: boolean;
+}
+
 export interface PlaybackEngine {
   readonly capabilities: PlaybackCapabilities;
   /** Composite engines: capabilities of the delegate that would handle this source kind. */
@@ -132,8 +142,15 @@ export interface PlaybackEngine {
   setVolume(volume: number): void;
   setMuted(muted: boolean): void;
   setSubtitleTrack(url: string | null, lang?: string): void;
-  /** Present only on engines that can switch audio tracks (native Media3). */
+  /** Present only on engines that can switch audio tracks (native Media3; browsers with audioTracks). */
   setAudioTrack?(id: string): void;
+  /**
+   * Applies subtitle size, position and appearance immediately, through the engine's own
+   * subtitle renderer. Returns false when this engine (or an older host app) cannot.
+   */
+  setSubtitleStyle?(style: SubtitleStyle): boolean;
+  /** Languages the engine should prefer when it picks the initial audio track (ISO 639-1, in order). */
+  setAudioPreferences?(languages: string[]): void;
   getState(): EngineState;
   subscribe(listener: (state: EngineState) => void): () => void;
   /** Mount the engine's rendering surface (if any) into the given element. */

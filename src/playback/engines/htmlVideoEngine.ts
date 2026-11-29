@@ -1,4 +1,17 @@
-import { PlaybackError, type LoadOptions, type PlaybackCapabilities, type PlaybackEngine, type PlaybackSource } from '../types';
+import { PlaybackError, type AudioTrack, type LoadOptions, type PlaybackCapabilities, type PlaybackEngine, type PlaybackSource, type SubtitleStyle } from '../types';
+import { toIso1 } from '../tracks';
+
+/** HTMLMediaElement.audioTracks (Safari, webOS/Tizen browsers; not desktop Chrome). */
+interface MediaAudioTrack {
+  id: string;
+  language: string;
+  label: string;
+  enabled: boolean;
+}
+interface MediaAudioTrackList extends EventTarget {
+  readonly length: number;
+  [index: number]: MediaAudioTrack;
+}
 import { EngineEmitter } from './base';
 
 /**
@@ -12,6 +25,8 @@ export class HtmlVideoEngine extends EngineEmitter implements PlaybackEngine {
   private track?: HTMLTrackElement;
   private trackUrl?: string;
   private cleanup: (() => void)[] = [];
+  private style: SubtitleStyle = { textFraction: 0.068, bottomFraction: 0.12, background: true };
+  private audioLanguages: string[] = [];
 
   constructor() {
     super();
@@ -51,6 +66,23 @@ export class HtmlVideoEngine extends EngineEmitter implements PlaybackEngine {
     on('ended', () => this.emit({ status: 'ended' }));
     on('volumechange', () => this.emit({ volume: v.volume, muted: v.muted }));
     on('progress', () => this.emit({ buffered: this.bufferedEnd() }));
+    // Audio tracks, where the browser exposes them: preferred language first, then report.
+    const list = this.audioList();
+    if (list) {
+      const report = () => this.emit({ audioTracks: this.readAudioTracks() });
+      const onAdd = () => {
+        this.applyAudioPreference();
+        report();
+      };
+      list.addEventListener('addtrack', onAdd);
+      list.addEventListener('change', report);
+      list.addEventListener('removetrack', report);
+      this.cleanup.push(() => {
+        list.removeEventListener('addtrack', onAdd);
+        list.removeEventListener('change', report);
+        list.removeEventListener('removetrack', report);
+      });
+    }
     // Errors after start-up (network drop, decode failure mid-stream) — the orchestrator recovers.
     on('error', () => {
       if (this.state.status === 'loading' || this.state.status === 'idle') return;
@@ -124,6 +156,82 @@ export class HtmlVideoEngine extends EngineEmitter implements PlaybackEngine {
     this.video.muted = muted;
   }
 
+  private audioList(): MediaAudioTrackList | null {
+    return (this.video as unknown as { audioTracks?: MediaAudioTrackList }).audioTracks ?? null;
+  }
+
+  private readAudioTracks(): AudioTrack[] {
+    const list = this.audioList();
+    if (!list) return [];
+    const out: AudioTrack[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      out.push({ id: t.id || `h${i}`, language: t.language || undefined, label: t.label || undefined, selected: t.enabled });
+    }
+    return out;
+  }
+
+  /** On a new source: enable the first track in the preferred order, if the stream has one. */
+  private applyAudioPreference() {
+    const list = this.audioList();
+    if (!list || list.length < 2) return;
+    for (const lang of this.audioLanguages) {
+      for (let i = 0; i < list.length; i++) {
+        if (toIso1(list[i].language) === lang) {
+          if (!list[i].enabled) for (let j = 0; j < list.length; j++) list[j].enabled = j === i;
+          return;
+        }
+      }
+    }
+  }
+
+  /** Switches the audio track in place (no reload, same position). No-op without audioTracks. */
+  setAudioTrack(id: string) {
+    const list = this.audioList();
+    if (!list) return;
+    const tracks = this.readAudioTracks();
+    const index = tracks.findIndex((t) => t.id === id);
+    if (index < 0) return;
+    for (let j = 0; j < list.length; j++) list[j].enabled = j === index;
+    this.emit({ audioTracks: this.readAudioTracks() });
+  }
+
+  setAudioPreferences(languages: string[]) {
+    this.audioLanguages = languages;
+  }
+
+  /**
+   * The browser draws the cues itself: position each cue with the WebVTT line setting
+   * (percent from the top, bottom-aligned), size and look via ::cue rules on the element.
+   */
+  setSubtitleStyle(style: SubtitleStyle): boolean {
+    this.style = style;
+    const v = this.video;
+    v.style.setProperty('--cue-size', `${(style.textFraction * 100).toFixed(2)}vh`);
+    v.dataset.cueBg = String(style.background);
+    this.positionCues();
+    return true;
+  }
+
+  private positionCues() {
+    const cues = this.track?.track.cues;
+    if (!cues) return;
+    const line = Math.round((1 - this.style.bottomFraction) * 100);
+    for (let i = 0; i < cues.length; i++) {
+      const cue = cues[i] as VTTCue;
+      if (!('snapToLines' in cue)) continue;
+      cue.snapToLines = false;
+      cue.line = line;
+      cue.lineAlign = 'end';
+    }
+    // Browsers keep the layout of a cue already on screen: re-show the track so it moves now.
+    const tt = this.track?.track;
+    if (tt && tt.mode === 'showing') {
+      tt.mode = 'hidden';
+      tt.mode = 'showing';
+    }
+  }
+
   /** WebVTT natively; SRT is converted client-side when the server allows CORS. */
   setSubtitleTrack(url: string | null, lang = 'und') {
     this.track?.remove();
@@ -144,6 +252,7 @@ export class HtmlVideoEngine extends EngineEmitter implements PlaybackEngine {
         this.video.appendChild(track);
         track.track.mode = 'showing';
         this.track = track;
+        track.addEventListener('load', () => this.positionCues(), { once: true });
       })
       .catch(() => this.emit({ error: new PlaybackError('network', 'Subtitles could not be loaded.', false) }));
   }
