@@ -77,11 +77,24 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
   it('first launch: the full brand intro plays over the loading app, and any key skips it', async () => {
     const intro = await page.waitForSelector('[data-testid="startup-intro"]', { timeout: 3000 });
     assert.equal(await intro.getAttribute('data-mode'), 'full');
-    assert.equal(await page.locator('[data-testid="startup-intro"] path[mask], [data-testid="startup-intro"] image').count(), 0, 'no bitmap logo');
-    await wait(600);
+    await wait(900);
+    assert.equal(await page.getAttribute('[data-testid="startup-intro"]', 'data-kind'), 'video', 'the approved intro film plays');
+    assert.ok(await page.evaluate(() => document.querySelector('.startup-intro__video').currentTime > 0.2), 'the film is running');
     await page.keyboard.press('Escape');
     await introGone();
     assert.equal(await page.evaluate(() => location.hash.includes('onboarding') || location.hash === ''), true, 'the skip key did nothing else');
+  });
+
+  it('if the intro film cannot play, the drawn intro is used and start-up still completes', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const p = await ctx.newPage();
+    await p.route(/lumio-intro\.mp4/, (r) => r.abort());
+    await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await p.goto(base);
+    await p.waitForSelector('[data-testid="startup-intro"][data-kind="drawn"]', { timeout: 4000 });
+    await introGone(p);
+    await p.waitForSelector('.language-choices', { timeout: 6000 });
+    await ctx.close();
   });
 
   it('onboarding: language suggested from the device, then the Stremio account step (demo chosen here)', async () => {

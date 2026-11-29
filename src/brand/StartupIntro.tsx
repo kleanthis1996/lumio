@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BRAND_COLORS as C, CENTERLINE_PATH, FLARE, SHEEN_PATH, SYMBOL_PATH } from './geometry';
 import { playStartupSound } from './startupSound';
 
@@ -20,8 +20,100 @@ export const INTRO_TIMELINE = {
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
+/** The approved intro film (user-supplied, cropped to the logo area; ≈5.2 s with its own sound). */
+export const INTRO_VIDEO_URL = './media/lumio-intro.mp4';
+/** Returning users ("Short") see the film from the moment the symbol is complete. */
+export const INTRO_VIDEO_SHORT_START_S = 2.9;
+/** If the film has not started by then (missing file, no decoder), the drawn intro is used instead. */
+const VIDEO_START_TIMEOUT_MS = 1500;
+
 /**
- * The LUMIO intro: a point of light travels the symbol's centre line and reveals the real
+ * The LUMIO intro. Plays the approved intro film over the loading app; if it cannot play, falls
+ * back to the drawn (SVG) intro below, so start-up never depends on video support.
+ * - `sound`: the film's own sound (Settings → Startup sound). If the platform refuses sound
+ *   without a key press, the film plays muted rather than not at all.
+ * - Any remote key skips it. The key does nothing else.
+ */
+export function StartupIntro(props: { mode: IntroMode; sound: boolean; lite: boolean; onDone: () => void }) {
+  const [fallback, setFallback] = useState(false);
+  return fallback ? <SvgIntro {...props} /> : <VideoIntro {...props} onFail={() => setFallback(true)} />;
+}
+
+function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: boolean; onDone: () => void; onFail: () => void }) {
+  const root = useRef<HTMLDivElement | null>(null);
+  const video = useRef<HTMLVideoElement | null>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
+
+  useEffect(() => {
+    const v = video.current!;
+    let finished = false;
+    let started = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      v.pause();
+      v.removeAttribute('src');
+      v.load(); // releases the decoder
+      doneRef.current();
+    };
+    const fail = () => {
+      if (finished || started) return;
+      finished = true;
+      cleanup();
+      failRef.current();
+    };
+    const skip = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      finish();
+    };
+    // Fade the whole overlay out over the film's last half second, revealing the app.
+    const onTime = () => {
+      const left = (v.duration || 0) - v.currentTime;
+      if (root.current && Number.isFinite(left)) root.current.style.opacity = String(Math.max(0, Math.min(1, left / 0.5)));
+    };
+    const onPlaying = () => {
+      started = true;
+      clearTimeout(timer);
+    };
+    const timer = setTimeout(fail, VIDEO_START_TIMEOUT_MS);
+    const cleanup = () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', skip, true);
+      v.removeEventListener('playing', onPlaying);
+      v.removeEventListener('timeupdate', onTime);
+      v.removeEventListener('ended', finish);
+      v.removeEventListener('error', fail);
+    };
+    window.addEventListener('keydown', skip, true);
+    v.addEventListener('playing', onPlaying);
+    v.addEventListener('timeupdate', onTime);
+    v.addEventListener('ended', finish);
+    v.addEventListener('error', fail);
+    if (mode === 'short') v.currentTime = INTRO_VIDEO_SHORT_START_S;
+    v.muted = !sound;
+    v.play().catch(() => {
+      if (finished) return;
+      // Sound not allowed before a key press: play silently instead.
+      v.muted = true;
+      v.play().catch(fail);
+    });
+    return cleanup;
+  }, [mode, sound]);
+
+  return (
+    <div className="startup-intro startup-intro--video" ref={root} role="img" aria-label="LUMIO" data-testid="startup-intro" data-mode={mode} data-kind="video">
+      <video ref={video} className="startup-intro__video" src={INTRO_VIDEO_URL} playsInline preload="auto" disablePictureInPicture aria-hidden="true" />
+    </div>
+  );
+}
+
+/**
+ * Drawn fallback intro: a point of light travels the symbol's centre line and reveals the real
  * symbol geometry as it goes (SVG mask, no bitmap), a warm flare marks the tail tip, the
  * wordmark appears, and everything fades into the app.
  *
@@ -29,7 +121,7 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) /
  * - `lite` (low-tier devices) drops the atmosphere and sheen layers; the timing is the same.
  * - The caller decides when to show the app; `onDone` fires at the end or on skip.
  */
-export function StartupIntro({ mode, sound, lite, onDone }: { mode: IntroMode; sound: boolean; lite: boolean; onDone: () => void }) {
+function SvgIntro({ mode, sound, lite, onDone }: { mode: IntroMode; sound: boolean; lite: boolean; onDone: () => void }) {
   const refs = {
     root: useRef<HTMLDivElement | null>(null),
     atmos: useRef<SVGRectElement | null>(null),
@@ -106,7 +198,7 @@ export function StartupIntro({ mode, sound, lite, onDone }: { mode: IntroMode; s
   }, [mode, sound]);
 
   return (
-    <div className="startup-intro" ref={refs.root} role="img" aria-label="LUMIO" data-testid="startup-intro" data-mode={mode}>
+    <div className="startup-intro" ref={refs.root} role="img" aria-label="LUMIO" data-testid="startup-intro" data-mode={mode} data-kind="drawn">
       <svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <defs>
           <radialGradient id="intro-atmos" cx="320" cy="170" r="260" gradientUnits="userSpaceOnUse">

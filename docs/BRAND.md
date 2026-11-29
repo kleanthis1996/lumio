@@ -55,6 +55,18 @@ flat shape, and the lightest performance tier drops them.
 `src/brand/StartupIntro.tsx` runs as an overlay while the app loads underneath. It never delays
 content.
 
+**The intro film (the approved one):** `public/media/lumio-intro.mp4` is supplied by the owner. It
+is ≈5.2 s long, has its own sound, and is cropped to the logo area as a 768 × 704 H.264/AAC file of
+about 440 kB. On screen its edges fade into black, so on a 16:9 TV there is no visible frame.
+
+- **Short mode:** starts at 2.9 s (the completed symbol), so it lasts ≈2.3 s.
+- **Startup sound off:** the film plays muted. If the platform refuses sound before a key press,
+  it also plays muted.
+- **Fallback:** if the film cannot start within 1.5 s (missing file, no decoder), the drawn intro
+  below plays instead. This is e2e-tested.
+
+**Drawn intro (fallback):**
+
 | Time (full) | Phase | Sound |
 | --- | --- | --- |
 | 0–0.6 s | Darkness, a point of light, faint violet-blue atmosphere | Low filtered pad opens |

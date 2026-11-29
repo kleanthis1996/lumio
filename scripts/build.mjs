@@ -6,7 +6,7 @@
 //   node scripts/build.mjs --dev      -> unminified, __DEV__ = true (dev overlay on)
 //   node scripts/build.mjs --single   -> dist/lumio.html, everything inlined
 import { build } from 'esbuild';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cspMeta } from './csp.mjs';
@@ -72,6 +72,8 @@ if (single) {
     .replace('</head>', `    <link rel="stylesheet" href="./assets/main.css" />\n  </head>`)
     .replace(scriptTag, '<script type="module" src="./assets/main.js"></script>');
   await writeFile(join(outdir, 'index.html'), html);
+  // Static files (the intro film) are served as they are.
+  await cp(join(root, 'public'), outdir, { recursive: true });
 }
 
 const kb = (n) => `${(n / 1024).toFixed(1)} kB`;
