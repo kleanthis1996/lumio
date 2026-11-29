@@ -12,6 +12,7 @@ import './styles/components.css';
 import './styles/screens.css';
 import './styles/player.css';
 import './styles/performance.css';
+import './styles/compat.css';
 
 // Detect the device and apply its performance budget before the first render.
 installPerformance();

@@ -1,0 +1,57 @@
+/*
+ * Older TV browsers. LG webOS 22 (2022) runs Chromium 87, which has no CSS `aspect-ratio`:
+ * without these rules posters take each image's own height (rows of uneven cards) and empty
+ * picture boxes collapse. Boxes get their proportions from padding or fixed heights instead.
+ */
+@supports not (aspect-ratio: 1 / 1) {
+  .artwork--poster,
+  .skeleton--poster {
+    height: 0;
+    padding-top: 150%;
+  }
+
+  .artwork--landscape,
+  .skeleton--landscape {
+    height: 0;
+    padding-top: 56.25%;
+  }
+
+  .artwork {
+    position: relative;
+  }
+
+  .artwork > img {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .artwork--fallback {
+    padding-bottom: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .artwork--fallback .artwork__fallback-title {
+    position: absolute;
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
+
+  .details__poster {
+    height: 27rem;
+  }
+
+  .episode__thumb {
+    height: 11.25rem;
+  }
+
+  .hero-continue__thumb {
+    height: 6.1875rem;
+  }
+
+  .subtitle-preview {
+    height: 17.5rem;
+  }
+}
