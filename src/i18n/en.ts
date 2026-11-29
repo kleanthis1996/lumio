@@ -536,6 +536,7 @@ export const en = {
   'settings.about.title': 'About LUMIO',
   'settings.about.version': 'Version',
   'settings.about.legal': 'LUMIO is an independent app for Stremio-compatible addons. It isn’t affiliated with or endorsed by Stremio, and it doesn’t host or provide any films or series.',
+  'settings.about.introIssue': "The intro video didn’t play on this TV last time ({reason}).",
   'settings.about.showWelcome': 'Show the welcome screens again',
   'settings.sources.title': 'Source preferences',
   'settings.sources.smartPlay': 'Smart Play',

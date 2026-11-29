@@ -40,6 +40,36 @@ export function StartupIntro(props: { mode: IntroMode; sound: boolean; lite: boo
   return fallback ? <SvgIntro {...props} /> : <VideoIntro {...props} onFail={() => setFallback(true)} />;
 }
 
+const DIAG_KEY = 'lumio:intro-diagnostic';
+const errorName = (e: unknown) => (e && typeof e === 'object' && 'name' in e ? String((e as { name: unknown }).name) : 'unknown');
+
+/** Why the intro film did not play on this device (shown in Settings → About), cleared when it plays. */
+function recordIntroProblem(reason: string, v: HTMLVideoElement) {
+  const info = { reason, platform: platform(), mp4: v.canPlayType('video/mp4; codecs="avc1.640028, mp4a.40.2"') || 'no', at: Date.now() };
+  console.warn('[LUMIO intro] film did not play:', info);
+  try {
+    localStorage.setItem(DIAG_KEY, JSON.stringify(info));
+  } catch {
+    /* storage unavailable */
+  }
+}
+function clearIntroProblem() {
+  try {
+    localStorage.removeItem(DIAG_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+export function introProblem(): { reason: string; platform: string; mp4: string } | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DIAG_KEY) ?? 'null') as unknown;
+    if (raw && typeof raw === 'object' && typeof (raw as { reason?: unknown }).reason === 'string') return raw as { reason: string; platform: string; mp4: string };
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: boolean; onDone: () => void; onFail: () => void }) {
   const root = useRef<HTMLDivElement | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
@@ -61,12 +91,14 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
       v.load(); // releases the decoder
       doneRef.current();
     };
-    const fail = () => {
+    const fail = (reason: string) => {
       if (finished || started) return;
       finished = true;
       cleanup();
+      recordIntroProblem(reason, v);
       failRef.current();
     };
+    const onError = () => fail(`error ${v.error?.code ?? '?'}${v.error?.message ? ` (${v.error.message})` : ''}`);
     const skip = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -81,28 +113,39 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
       started = true;
       clearTimeout(timer);
       v.classList.add('is-playing');
+      clearIntroProblem();
     };
-    const timer = setTimeout(fail, VIDEO_START_TIMEOUT_MS);
+    // Some TVs refuse play() until the media pipeline has data: try again (muted) once it can play.
+    let retried = false;
+    const onCanPlay = () => {
+      if (started || finished || retried || !v.paused) return;
+      retried = true;
+      v.muted = true;
+      v.play().catch((e: unknown) => fail(`play refused after loading: ${errorName(e)}`));
+    };
+    const timer = setTimeout(() => fail(`timeout (readyState ${v.readyState}, networkState ${v.networkState})`), VIDEO_START_TIMEOUT_MS);
     const cleanup = () => {
       clearTimeout(timer);
       window.removeEventListener('keydown', skip, true);
       v.removeEventListener('playing', onPlaying);
       v.removeEventListener('timeupdate', onTime);
       v.removeEventListener('ended', finish);
-      v.removeEventListener('error', fail);
+      v.removeEventListener('error', onError);
+      v.removeEventListener('canplay', onCanPlay);
     };
     window.addEventListener('keydown', skip, true);
     v.addEventListener('playing', onPlaying);
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('ended', finish);
-    v.addEventListener('error', fail);
+    v.addEventListener('error', onError);
+    v.addEventListener('canplay', onCanPlay);
     if (mode === 'short') v.currentTime = INTRO_VIDEO_SHORT_START_S;
     v.muted = !sound;
     v.play().catch(() => {
-      if (finished) return;
-      // Sound not allowed before a key press: play silently instead.
+      if (finished || started) return;
+      // Sound not allowed before a key press: play silently instead (or wait for canplay above).
       v.muted = true;
-      v.play().catch(fail);
+      v.play().catch(() => undefined);
     });
     return cleanup;
   }, [mode, sound]);

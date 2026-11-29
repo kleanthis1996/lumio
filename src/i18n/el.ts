@@ -516,6 +516,7 @@ export const el: Record<MessageKey, string> = {
   'settings.about.title': 'Σχετικά με το LUMIO',
   'settings.about.version': 'Έκδοση',
   'settings.about.legal': 'Το LUMIO είναι ανεξάρτητη εφαρμογή για πρόσθετα συμβατά με το Stremio. Δεν συνδέεται με το Stremio ούτε υποστηρίζεται από αυτό, και δεν φιλοξενεί ούτε παρέχει ταινίες ή σειρές.',
+  'settings.about.introIssue': "Το βίντεο εισαγωγής δεν έπαιξε σε αυτή την τηλεόραση την τελευταία φορά ({reason}).",
   'settings.about.showWelcome': 'Εμφάνιση των οθονών καλωσορίσματος ξανά',
   'settings.sources.title': 'Προτιμήσεις πηγών',
   'settings.sources.smartPlay': 'Έξυπνη αναπαραγωγή',

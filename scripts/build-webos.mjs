@@ -49,7 +49,12 @@ const css = result.outputFiles.find((f) => f.path.endsWith('.css'));
 await writeFile(join(outdir, 'main.js'), js.contents);
 if (css) await writeFile(join(outdir, 'main.css'), css.contents);
 
-const csp = CSP.replace("script-src 'self'", "script-src 'self' file:").replace("style-src 'self'", "style-src 'self' file:").replace("default-src 'self'", "default-src 'self' file:");
+const csp = CSP.replace("script-src 'self'", "script-src 'self' file:")
+  .replace("style-src 'self'", "style-src 'self' file:")
+  .replace("default-src 'self'", "default-src 'self' file:")
+  // '*' covers file: only in newer browsers (CSP3); say it explicitly for older TVs.
+  .replace('img-src *', 'img-src * file:')
+  .replace('media-src *', 'media-src * file:');
 const template = await readFile(join(root, 'index.html'), 'utf8');
 const scriptTag = '<script type="module" src="/src/main.tsx"></script>';
 if (!template.includes(scriptTag)) throw new Error('index.html entry script tag not found');

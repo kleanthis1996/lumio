@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Screen } from '../../app/AppShell';
 import { navigate, paths } from '../../app/router';
 import { LumioLogo } from '../../brand/LumioLogo';
+import { introProblem } from '../../brand/StartupIntro';
 import { platform } from '../../platform/platform';
 import { Button, Chip, Toggle } from '../../components/buttons/Button';
 import { Icon, type IconName } from '../../components/icons';
@@ -309,6 +310,7 @@ function ExperienceSection() {
 
 function AboutSection() {
   const { t } = useT();
+  const [introIssue] = useState(introProblem);
   return (
     <Group title={t('settings.about.title')}>
       <div className="about">
@@ -318,6 +320,11 @@ function AboutSection() {
           <dt>{t('settings.about.version')}</dt>
           <dd>{__LUMIO_VERSION__}</dd>
         </dl>
+        {introIssue ? (
+          <p className="footnote" data-testid="intro-diagnostic">
+            {t('settings.about.introIssue', { reason: `${introIssue.reason} · ${introIssue.platform} · mp4: ${introIssue.mp4}` })}
+          </p>
+        ) : null}
         <p className="footnote">{t('settings.about.legal')}</p>
         <Button icon="refresh" onClick={() => (sessionActions.resetOnboarding(), navigate(paths.onboarding()))}>
           {t('settings.about.showWelcome')}
