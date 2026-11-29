@@ -135,6 +135,7 @@ Full command list: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). In the original
 | Continue Watching long-press menu (Resume / More info / Remove / Cancel) | **Working** (e2e tested by keyboard); long press of OK on the real remote **to be confirmed on the box** |
 | Movies / Series: compact genre line + filter side panel (Show results / Reset) | **Working** (unit + e2e tested) |
 | Trailer autoplay (5 s on hero or a focused poster, one at a time, stops on any move; Off / Muted / With sound) | **Partially supported**: only titles whose metadata lists a YouTube trailer (Cinemeta does); plays through YouTube's embedded player. Logic unit-tested; **real playback not yet verified on the box** (needs network to YouTube) |
+| "Trailer" button on movie/series pages: full-screen trailer from the title's metadata, with sound; OK pauses, Back closes; LUMIO's cover hides YouTube's own icons | **Implemented** (e2e tested up to opening/closing; real playback to verify on the box) |
 | Loading indicators: page/content (symbol line), buffering (light ring), skeletons, image fade-in | **Implemented** |
 | Demo content and demo playback | **Simulated**, always labelled |
 | Audio-track switching inside a stream (auto-pick of the preferred language, manual list) | **Implemented in the web layer and unit-tested**; works only with the native Android TV player, which reports the tracks |

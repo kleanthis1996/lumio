@@ -66,6 +66,8 @@ function meta(item) {
       { name: 'Cleo Stub', category: 'Directors', url: 'stremio:///search?search=Cleo' },
     ],
     imdbRating: '7.1',
+    // A YouTube-shaped id (the e2e test blocks youtube.com, so nothing is fetched).
+    trailers: [{ source: 'lumioTest01', type: 'Trailer' }],
   };
   if (item.type === 'series') {
     base.videos = [1, 2, 3].flatMap((season) =>

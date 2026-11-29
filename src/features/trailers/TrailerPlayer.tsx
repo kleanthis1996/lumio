@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Spinner } from '../../components/feedback/Feedback';
+import { Icon } from '../../components/icons';
+import { useBackHandler } from '../../hooks/useNav';
+import { useT } from '../../i18n';
+import { focusManager } from '../../navigation/focusManager';
+import { toast } from '../../stores/ui';
+import { embedUrl, readPlayerMessage, YT_EMBED_ORIGIN } from './trailers';
+
+/** Full-size layout for a trailer the viewer chose to watch (good quality), scaled to cover. */
+const LAYOUT = { width: 1280, height: 720 };
+
+/**
+ * Full-screen trailer from the title's own metadata (YouTube's embedded player, with sound).
+ * Only the picture is shown: while the player loads, buffers or is paused, LUMIO's own cover,
+ * loader or "Paused" sign hides YouTube's icons. OK pauses / resumes, Back closes, and it
+ * closes by itself at the end. The frame is removed on close, which releases the player.
+ */
+export function TrailerPlayer({ ytId, title, onClose }: { ytId: string; title: string; onClose: () => void }) {
+  const { t } = useT();
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  const button = useRef<HTMLButtonElement | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const [state, setState] = useState<'loading' | 'playing' | 'paused' | 'buffering'>('loading');
+  const [hint, setHint] = useState(true);
+  const [scale, setScale] = useState(1);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useBackHandler(() => {
+    onClose();
+    return true;
+  });
+
+  // Focus stays on one invisible control inside the overlay; it returns to the opener on close.
+  useEffect(() => {
+    opener.current = document.activeElement as HTMLElement | null;
+    const raf = requestAnimationFrame(() => button.current?.focus());
+    return () => {
+      cancelAnimationFrame(raf);
+      const el = opener.current;
+      requestAnimationFrame(() => (el?.isConnected ? focusManager.focus(el) : focusManager.ensureFocus()));
+    };
+  }, []);
+
+  useEffect(() => {
+    const update = () => setScale(Math.max(window.innerWidth / LAYOUT.width, window.innerHeight / LAYOUT.height) * 1.12);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  useEffect(() => {
+    let reveal: ReturnType<typeof setTimeout> | undefined;
+    const onMessage = (e: MessageEvent) => {
+      if (!frame.current || e.source !== frame.current.contentWindow) return;
+      const signal = readPlayerMessage(e.origin, e.data);
+      if (signal === 'playing') {
+        clearTimeout(reveal);
+        // Let the player's own start-up icon pass before showing the picture.
+        reveal = setTimeout(() => setState('playing'), 700);
+      } else if (signal === 'paused') {
+        clearTimeout(reveal);
+        setState('paused');
+      } else if (signal === 'buffering') {
+        clearTimeout(reveal);
+        setState((s) => (s === 'paused' ? s : s === 'loading' ? 'loading' : 'buffering'));
+      } else if (signal === 'ended') closeRef.current();
+      else if (signal === 'error') {
+        toast(t('trailer.failed'));
+        closeRef.current();
+      }
+    };
+    window.addEventListener('message', onMessage);
+    const giveUp = setTimeout(() => {
+      setState((s) => {
+        if (s === 'loading') {
+          toast(t('trailer.failed'));
+          closeRef.current();
+        }
+        return s;
+      });
+    }, 15000);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      clearTimeout(reveal);
+      clearTimeout(giveUp);
+    };
+  }, [t]);
+
+  useEffect(() => {
+    const id = setTimeout(() => setHint(false), 4000);
+    return () => clearTimeout(id);
+  }, [state]);
+
+  const post = (message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(message), YT_EMBED_ORIGIN);
+  const listen = () => {
+    let n = 0;
+    const ask = () => post({ event: 'listening', id: 'lumio-trailer' });
+    ask();
+    const timer = setInterval(() => (++n > 10 || !frame.current ? clearInterval(timer) : ask()), 500);
+  };
+  const toggle = () => {
+    setHint(true);
+    if (state === 'paused') post({ event: 'command', func: 'playVideo', args: [] });
+    else if (state === 'playing') post({ event: 'command', func: 'pauseVideo', args: [] });
+  };
+
+  const src = embedUrl(ytId, { muted: false, origin: location.origin });
+  if (!src) return null;
+  const host = (document.querySelector('.stage') as HTMLElement | null) ?? document.body;
+  return createPortal(
+    <div className={`trailer-player is-${state}`} data-nav-scope="" data-testid="trailer-player" role="dialog" aria-label={`${t('details.trailer')}: ${title}`}>
+      <iframe
+        ref={frame}
+        className="trailer-player__frame"
+        src={src}
+        title={`${t('details.trailer')}: ${title}`}
+        width={LAYOUT.width}
+        height={LAYOUT.height}
+        style={{ transform: `translate(-50%, -50%) scale(${scale.toFixed(3)})` }}
+        tabIndex={-1}
+        inert
+        sandbox="allow-scripts allow-same-origin allow-presentation"
+        allow="autoplay; encrypted-media"
+        referrerPolicy="strict-origin-when-cross-origin"
+        onLoad={listen}
+      />
+      <div className="trailer-player__cover" aria-hidden="true">
+        {state === 'loading' || state === 'buffering' ? <Spinner kind="ring" size="5rem" label={t('common.loading')} /> : null}
+        {state === 'paused' ? (
+          <span className="trailer-player__paused">
+            <Icon name="pause" size="2.5rem" /> {t('trailer.paused')}
+          </span>
+        ) : null}
+      </div>
+      <div className={`trailer-player__bar ${hint || state !== 'playing' ? 'is-shown' : ''}`}>
+        <span className="trailer-player__title">
+          {t('details.trailer')} · {title}
+        </span>
+        <span className="trailer-player__hint">{t('trailer.hint')}</span>
+      </div>
+      <button ref={button} type="button" className="trailer-player__control" data-nav="" data-nav-id="trailer:toggle" aria-label={state === 'paused' ? t('action.play') : t('player.pause')} onClick={toggle} />
+    </div>,
+    host,
+  );
+}

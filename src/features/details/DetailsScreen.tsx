@@ -17,6 +17,7 @@ import { libraryActions, libraryStore, progressFraction } from '../../stores/lib
 import { toast } from '../../stores/ui';
 import { qualitySummary, SourcesLoader, useRankedStreams } from '../playback/SourcesPanel';
 import { resolvePlayTarget, type PlayTarget } from './playTarget';
+import { TrailerPlayer } from '../trailers/TrailerPlayer';
 import { genreLabel, useT } from '../../i18n';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { preferencesStore } from '../../stores/preferences';
@@ -152,6 +153,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const progress = libraryStore.use((s) => s.progress);
   const watched = libraryStore.use((s) => s.watched);
   const [showSources, setShowSources] = useState(false);
+  const [trailer, setTrailer] = useState<string | null>(null);
 
   const target = meta.data ? resolvePlayTarget(meta.data, cont, progress, watched) : null;
   const streams = useRankedStreams(type, target?.videoId ?? null, !!target);
@@ -236,6 +238,11 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
             >
               {saved ? t('list.inList') : t('list.addLong')}
             </Button>
+            {m.trailerYtIds.length ? (
+              <Button size="lg" icon="movie" navId={`details:trailer:${m.id}`} onClick={() => setTrailer(m.trailerYtIds[0])}>
+                {t('details.trailer')}
+              </Button>
+            ) : null}
             {advanced ? (
               <Button size="lg" icon="sources" navId={`details:sources:${m.id}`} onClick={() => setShowSources(true)}>
                 {t('sources.button')}
@@ -255,6 +262,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
           ) : null}
         </div>
       </div>
+      {trailer ? <TrailerPlayer ytId={trailer} title={m.name} onClose={() => setTrailer(null)} /> : null}
       <div className="details__below">
         {isSeries ? <Episodes meta={m} /> : null}
         <Similar meta={m} />

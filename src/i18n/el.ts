@@ -257,6 +257,10 @@ export const el: Record<MessageKey, string> = {
   'details.moreLikeThis': 'Παρόμοιοι τίτλοι',
   'details.loadFailed': 'Δεν ήταν δυνατό το άνοιγμα του τίτλου',
   'details.notPlayable': 'Αυτός ο τίτλος δεν είναι διαθέσιμος για αναπαραγωγή αυτή τη στιγμή.',
+  'details.trailer': "Τρέιλερ",
+  'trailer.hint': "OK: παύση ή αναπαραγωγή · Πίσω: κλείσιμο",
+  'trailer.paused': "Σε παύση",
+  'trailer.failed': "Αυτό το τρέιλερ δεν μπορεί να παίξει τώρα.",
 
   'library.edit': 'Επεξεργασία',
   'library.editHint': 'Επιλέξτε έναν τίτλο για να τον αφαιρέσετε. Πατήστε Τέλος όταν τελειώσετε.',

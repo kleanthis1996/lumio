@@ -2161,3 +2161,85 @@
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+/* ---------------------------------------------------------------- full-screen trailer (Details) */
+
+.trailer-player {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-player);
+  background: #000;
+  overflow: hidden;
+}
+
+.trailer-player__frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1280px;
+  height: 720px;
+  border: 0;
+  pointer-events: none;
+}
+
+/* Covers the picture (and YouTube's own icons) whenever it isn't simply playing. */
+.trailer-player__cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #000;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+.trailer-player.is-playing .trailer-player__cover {
+  opacity: 0;
+}
+
+.trailer-player.is-paused .trailer-player__cover {
+  background: rgb(0 0 0 / 0.88);
+}
+
+.trailer-player__paused {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-2xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.trailer-player__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--safe-x) var(--safe-y);
+  background: linear-gradient(0deg, rgb(0 0 0 / 0.85), transparent);
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+.trailer-player__bar.is-shown {
+  opacity: 1;
+}
+
+.trailer-player__title {
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.trailer-player__hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.trailer-player__control {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}

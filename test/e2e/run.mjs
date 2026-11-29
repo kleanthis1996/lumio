@@ -517,6 +517,22 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await page.waitForSelector('[data-nav-id="grid:lumiotest:m1"]', { timeout: 6000 });
   });
 
+  it('Details: "Trailer" opens the title\'s trailer full screen, only LUMIO\'s cover until it plays; Back closes', async () => {
+    await page.route(/youtube/, (r) => r.abort());
+    await goto('/details/movie/lumiotest%3Am1', 1500);
+    await waitForFocus((id) => id?.startsWith('details:play:'));
+    await pressUntil('ArrowRight', (id) => id === 'details:trailer:lumiotest:m1', 6);
+    await press('Enter');
+    await page.waitForSelector('[data-testid="trailer-player"]', { timeout: 3000 });
+    assert.equal(await focusedId(), 'trailer:toggle', 'focus stays inside the trailer');
+    assert.match(await page.getAttribute('.trailer-player__frame', 'src'), /^https:\/\/www\.youtube-nocookie\.com\/embed\/lumioTest01\?/);
+    assert.ok(await page.isVisible('.trailer-player.is-loading .trailer-player__cover'), 'the player is covered until it really plays');
+    await press('Escape');
+    await page.waitForSelector('[data-testid="trailer-player"]', { state: 'detached', timeout: 3000 });
+    await waitForFocus((id) => id === 'details:trailer:lumiotest:m1');
+    await page.unroute(/youtube/);
+  });
+
   it('Expert: diagnostics with scores and logs, and the 4K TV preview', async () => {
     await goto('/settings/experience');
     await page.click('[data-nav-id="level:expert"]');

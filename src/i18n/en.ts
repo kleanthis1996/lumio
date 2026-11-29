@@ -270,6 +270,10 @@ export const en = {
   'details.moreLikeThis': 'More like this',
   'details.loadFailed': 'We couldn’t open this title',
   'details.notPlayable': 'This title isn’t available to play right now.',
+  'details.trailer': "Trailer",
+  'trailer.hint': "OK: pause or play · Back: close",
+  'trailer.paused': "Paused",
+  'trailer.failed': "This trailer can’t be played right now.",
 
   // My List
   'library.edit': 'Edit',
