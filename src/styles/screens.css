@@ -14,19 +14,27 @@
   height: 100%;
 }
 
-/* The film's own background is near-black navy; its edges fade into the black stage. */
+/* The film's edges are faded to black in the file itself (no CSS masks: TV browsers often draw
+   video on a separate layer where masks don't apply). Sized from the screen height, centred,
+   hidden until the first frame really plays (so no player placeholder ever shows). */
 .startup-intro--video {
-  display: grid;
-  place-items: center;
   background: #000;
 }
 
 .startup-intro__video {
-  height: 86%;
-  aspect-ratio: 768 / 704;
-  object-fit: cover;
-  -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 52vh;
+  width: calc(52vh * 768 / 704);
+  transform: translate(-50%, -50%);
+  object-fit: contain;
+  background: #000;
+  opacity: 0;
+}
+
+.startup-intro__video.is-playing {
+  opacity: 1;
 }
 
 /* ---------------------------------------------------------------- splash & onboarding */

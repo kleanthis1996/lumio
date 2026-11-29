@@ -57,7 +57,15 @@ content.
 
 **The intro film (the approved one):** `public/media/lumio-intro.mp4` is supplied by the owner. It
 is ≈5.2 s long, has its own sound, and is cropped to the logo area as a 768 × 704 H.264/AAC file of
-about 440 kB. On screen its edges fade into black, so on a 16:9 TV there is no visible frame.
+about 400 kB.
+
+- **Edges:** they are faded to pure black *inside the file*. CSS masks are not used, because TV
+  browsers often draw video on their own layer, where masks are ignored.
+- **Size and position:** it is shown small and centred, at 52 % of the screen height, so the logo
+  itself is about a third of the screen.
+- **Before the first frame:** the video stays hidden until it is actually playing, and has a
+  transparent poster. The Android host also returns a transparent `getDefaultVideoPoster()`.
+  Without this, Android WebView shows its large grey play icon before the first frame.
 
 - **Short mode:** starts at 2.9 s (the completed symbol), so it lasts ≈2.3 s.
 - **Startup sound off:** the film plays muted. If the platform refuses sound before a key press,

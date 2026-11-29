@@ -24,6 +24,7 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) /
 export const INTRO_VIDEO_URL = './media/lumio-intro.mp4';
 /** Returning users ("Short") see the film from the moment the symbol is complete. */
 export const INTRO_VIDEO_SHORT_START_S = 2.9;
+const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 /** If the film has not started by then (missing file, no decoder), the drawn intro is used instead. */
 const VIDEO_START_TIMEOUT_MS = 1500;
 
@@ -79,6 +80,7 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
     const onPlaying = () => {
       started = true;
       clearTimeout(timer);
+      v.classList.add('is-playing');
     };
     const timer = setTimeout(fail, VIDEO_START_TIMEOUT_MS);
     const cleanup = () => {
@@ -107,7 +109,18 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
 
   return (
     <div className="startup-intro startup-intro--video" ref={root} role="img" aria-label="LUMIO" data-testid="startup-intro" data-mode={mode} data-kind="video">
-      <video ref={video} className="startup-intro__video" src={INTRO_VIDEO_URL} playsInline preload="auto" disablePictureInPicture aria-hidden="true" />
+      <video
+        ref={video}
+        className="startup-intro__video"
+        src={INTRO_VIDEO_URL}
+        // A transparent poster: Android WebView otherwise shows its own large play icon before the first frame.
+        poster={TRANSPARENT_PIXEL}
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        controls={false}
+        aria-hidden="true"
+      />
     </div>
   );
 }

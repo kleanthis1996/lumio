@@ -20,6 +20,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
+import android.graphics.Bitmap
 import androidx.metrics.performance.JankStats
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
@@ -122,6 +124,10 @@ class MainActivity : Activity() {
                 recreate()
                 return true
             }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            // No default "play" placeholder over web videos (the intro film): a transparent poster.
+            override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // Keep the UI renderer alive while LUMIO is in the foreground.
