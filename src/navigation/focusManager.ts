@@ -7,7 +7,7 @@ import { findNext, type Direction, type NavMemory, type NavNode } from './spatia
  *   data-nav                 element is focusable by the D-pad
  *   data-nav-id="…"          stable id (used for focus memory/restoration)
  *   data-nav-row="…"         ancestor groups items into a horizontal row
- *   data-nav-zone="…"        ancestor groups a region (rail, content, player)
+ *   data-nav-zone="…"        ancestor groups a region (nav, content, player)
  *   data-nav-scope           ancestor traps focus (modals, player); the last one wins
  *   data-nav-autofocus       preferred initial focus inside a scope/screen
  *   data-nav-scroll="x|y"    scroll container that keeps the focused element visible
@@ -35,8 +35,10 @@ class FocusManager {
 
   install(): () => void {
     const onKey = (e: KeyboardEvent) => this.onKeyDown(e);
+    const onKeyUp = (e: KeyboardEvent) => this.onKeyUp(e);
     const onFocus = (e: FocusEvent) => this.onFocusIn(e);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
     document.addEventListener('focusin', onFocus);
     // "No lost focus": when the focused element is removed (screen/step change), recover.
     let pending: ReturnType<typeof setTimeout> | undefined;
@@ -52,6 +54,7 @@ class FocusManager {
     observer.observe(document.body, { childList: true, subtree: true });
     return () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('focusin', onFocus);
       observer.disconnect();
       clearTimeout(pending);
@@ -139,7 +142,7 @@ class FocusManager {
       if (this.scrollFurther(cur, dir)) return true;
     }
     if (!el) return false;
-    // Entering a zone that declares a preferred element (e.g. the rail's current page).
+    // Entering a zone that declares a preferred element (e.g. the top bar's current page).
     const toZone = el.closest<HTMLElement>('[data-nav-zone]');
     if (toZone && toZone !== cur.closest('[data-nav-zone]')) {
       const preferred = toZone.querySelector<HTMLElement>('[data-nav-preferred]');
@@ -205,7 +208,7 @@ class FocusManager {
       if (saved && waited < 1500) return void requestAnimationFrame(attempt);
       // The user already moved somewhere inside the screen — respect it.
       const cur = this.current();
-      if (cur && waited > 0 && cur.closest('[data-nav-zone="content"], [data-nav-scope]') && !cur.closest('[data-nav-zone="rail"]')) return done();
+      if (cur && waited > 0 && cur.closest('[data-nav-zone="content"], [data-nav-scope]') && !cur.closest('[data-nav-zone="nav"]')) return done();
       if (this.focusPreferred(waited > 400)) return done();
       if (waited < 2500) return void requestAnimationFrame(attempt);
       if (!this.current()) this.focusDefault();
@@ -217,7 +220,7 @@ class FocusManager {
   /** Focus the screen's autofocus element or first content element. False if none rendered yet. */
   private focusPreferred(allowFirstContent: boolean): boolean {
     const scope = this.activeScope();
-    const candidates = this.focusables(scope).filter((el) => !el.closest('[data-nav-zone="rail"]'));
+    const candidates = this.focusables(scope).filter((el) => !el.closest('[data-nav-zone="nav"]'));
     const target = candidates.find((el) => el.hasAttribute('data-nav-autofocus')) ?? (allowFirstContent ? candidates[0] : undefined);
     if (target) {
       this.focus(target);
@@ -275,9 +278,40 @@ class FocusManager {
     return false;
   }
 
+  /**
+   * Long press of OK on elements marked data-long-press (TV remotes repeat keydown while OK is
+   * held; LG and Android TV both deliver Enter). For those elements the normal action runs on
+   * release, so a short press never triggers the long-press action and vice versa.
+   */
+  static LONG_PRESS_MS = 650;
+  private longPress: { el: HTMLElement; timer: ReturnType<typeof setTimeout>; fired: boolean } | null = null;
+
   private onKeyDown(e: KeyboardEvent) {
     if (!this.enabled || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Enter') {
+      const cur = this.current();
+      if (cur?.hasAttribute('data-long-press')) {
+        e.preventDefault();
+        if (!e.repeat && !this.longPress) {
+          const state = { el: cur, fired: false, timer: setTimeout(() => {
+            state.fired = true;
+            cur.dispatchEvent(new CustomEvent('lumio-longpress', { bubbles: true }));
+          }, FocusManager.LONG_PRESS_MS) };
+          this.longPress = state;
+        }
+        return;
+      }
+    }
     if (this.handleKey(e.key, e)) e.preventDefault();
+  }
+
+  private onKeyUp(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || !this.longPress) return;
+    const { el, timer, fired } = this.longPress;
+    this.longPress = null;
+    clearTimeout(timer);
+    e.preventDefault();
+    if (!fired && el.isConnected) el.click();
   }
 
   /* ---------------------------------------------------------------- scrolling */

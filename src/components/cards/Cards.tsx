@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sizedImageUrl, type ArtKind } from '../../performance/images';
 import { useArtWidth } from '../../stores/performance';
 import type { MetaPreview } from '../../integrations/stremio/types';
@@ -103,13 +103,48 @@ export interface LandscapeCardProps {
   season?: number;
   episode?: number;
   removable?: boolean;
+  /** Long press of OK opens a context menu (the short press still runs onSelect). */
+  onLongPress?: () => void;
 }
 
-export function LandscapeCard({ navId, title, subtitle, image, progress, onSelect, season, episode, removable }: LandscapeCardProps) {
+/** Long press of OK (or right-click / long touch) on a card → `handler`. */
+function useLongPress(handler?: () => void) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const latest = useRef(handler);
+  latest.current = handler;
+  const enabled = !!handler;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+    const fire = (e: Event) => {
+      e.preventDefault();
+      latest.current?.();
+    };
+    el.addEventListener('lumio-longpress', fire);
+    el.addEventListener('contextmenu', fire);
+    return () => {
+      el.removeEventListener('lumio-longpress', fire);
+      el.removeEventListener('contextmenu', fire);
+    };
+  }, [enabled]);
+  return ref;
+}
+
+export function LandscapeCard({ navId, title, subtitle, image, progress, onSelect, season, episode, removable, onLongPress }: LandscapeCardProps) {
   const { t } = useT();
   const ep = season != null && episode != null ? t('episode.short', { season, episode }) : '';
+  const ref = useLongPress(onLongPress);
   return (
-    <button type="button" className={`card card--landscape ${removable ? 'is-removable' : ''}`} onClick={onSelect} data-nav="" data-nav-id={navId} aria-label={`${title}${ep ? ` ${ep}` : ''}, ${removable ? t('common.remove') : t('card.resume')}`}>
+    <button
+      ref={ref}
+      type="button"
+      className={`card card--landscape ${removable ? 'is-removable' : ''}`}
+      onClick={onSelect}
+      data-nav=""
+      data-nav-id={navId}
+      data-long-press={onLongPress ? '' : undefined}
+      aria-label={`${title}${ep ? ` ${ep}` : ''}, ${removable ? t('common.remove') : t('card.resume')}`}
+    >
       <span className="card__media">
         <Artwork src={image} alt={title} shape="landscape" />
         <span className="card__scrim" />

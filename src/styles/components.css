@@ -1003,3 +1003,14 @@ html[data-tv-preview='responsive'] .remote {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Small context menu (long press): one action per line, easy to read and to move through. */
+.context-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+.context-menu .btn {
+  justify-content: flex-start;
+}

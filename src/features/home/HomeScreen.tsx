@@ -4,6 +4,7 @@ import { Screen } from '../../app/AppShell';
 import { Button } from '../../components/buttons/Button';
 import { LandscapeCard, PosterCard } from '../../components/cards/Cards';
 import { Row } from '../../components/carousels/Row';
+import { Modal } from '../../components/overlays/Modal';
 import { EmptyState, ErrorState } from '../../components/feedback/Feedback';
 import { Icon } from '../../components/icons';
 import { genreOptions, isBrowsable, listCatalogs } from '../../integrations/stremio/catalogs/catalogs';
@@ -205,29 +206,62 @@ export function ContinueWatchingRow({ editable = false }: { editable?: boolean }
   const { t } = useT();
   const entries = libraryStore.use((s) => s.continueWatching);
   const progress = libraryStore.use((s) => s.progress);
+  const [menuFor, setMenuFor] = useState<(typeof entries)[number] | null>(null);
   if (entries.length === 0) return null;
+
+  // Removing only takes the title off this row: My List, progress and watched state stay.
+  const remove = (c: (typeof entries)[number]) => {
+    const i = entries.findIndex((e) => e.metaId === c.metaId);
+    const next = entries[i + 1] ?? entries[i - 1];
+    setMenuFor(null);
+    libraryActions.removeFromContinue(c.metaId);
+    toast(t('continue.removed', { title: c.name }), 'success');
+    setTimeout(() => {
+      if (!(next && focusManager.focusById(`continue:${next.metaId}`))) focusManager.ensureFocus();
+    }, 80);
+  };
+
   return (
-    <Row rowId="continue" title={t('home.row.continue')} shape="landscape" status="success">
-      {entries.map((c) => (
-        <LandscapeCard
-          key={c.metaId}
-          navId={`continue:${c.metaId}`}
-          title={c.name}
-          subtitle={c.episodeTitle}
-          season={c.season}
-          episode={c.episode}
-          image={c.thumbnail ?? c.background ?? c.poster}
-          progress={progressFraction(progress[c.videoId])}
-          removable={editable}
-          onSelect={() => {
-            if (editable) {
-              libraryActions.removeFromContinue(c.metaId);
-              toast(t('continue.removed', { title: c.name }));
-            } else navigate(paths.player(c.type, c.metaId, c.videoId));
-          }}
-        />
-      ))}
-    </Row>
+    <>
+      <Row rowId="continue" title={t('home.row.continue')} subtitle={editable ? undefined : t('continue.longPressHint')} shape="landscape" status="success">
+        {entries.map((c) => (
+          <LandscapeCard
+            key={c.metaId}
+            navId={`continue:${c.metaId}`}
+            title={c.name}
+            subtitle={c.episodeTitle}
+            season={c.season}
+            episode={c.episode}
+            image={c.thumbnail ?? c.background ?? c.poster}
+            progress={progressFraction(progress[c.videoId])}
+            removable={editable}
+            onLongPress={editable ? undefined : () => setMenuFor(c)}
+            onSelect={() => {
+              if (editable) remove(c);
+              else navigate(paths.player(c.type, c.metaId, c.videoId));
+            }}
+          />
+        ))}
+      </Row>
+      {menuFor ? (
+        <Modal title={menuFor.name} onClose={() => setMenuFor(null)}>
+          <div className="context-menu">
+            <Button variant="primary" icon="play" autoFocus navId="continue-menu:resume" onClick={() => (setMenuFor(null), navigate(paths.player(menuFor.type, menuFor.metaId, menuFor.videoId)))}>
+              {t('continue.menu.resume')}
+            </Button>
+            <Button icon="info" navId="continue-menu:details" onClick={() => (setMenuFor(null), navigate(paths.details(menuFor.type, menuFor.metaId)))}>
+              {t('action.moreInfo')}
+            </Button>
+            <Button icon="trash" navId="continue-menu:remove" onClick={() => remove(menuFor)}>
+              {t('continue.menu.remove')}
+            </Button>
+            <Button navId="continue-menu:cancel" onClick={() => setMenuFor(null)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 

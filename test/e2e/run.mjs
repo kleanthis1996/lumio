@@ -196,6 +196,41 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok(await page.isVisible('text=Available in Advanced mode'));
   });
 
+  it('top bar: the chosen page stays selected and focus moves into it, not back to Home', async () => {
+    await goto('/', 1200);
+    await pressUntil('ArrowUp', (id) => id?.startsWith('nav:'));
+    await pressUntil('ArrowRight', (id) => id === 'nav:movies');
+    await press('Enter');
+    await wait(1500);
+    const after = await focusedId();
+    assert.ok(after && !after.startsWith('nav:'), `focus moved into the Movies page (${after})`);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.topnav__item.is-active')].map((e) => e.dataset.navId)), ['nav:movies']);
+    await pressUntil('ArrowUp', (id) => id?.startsWith('nav:'));
+    assert.equal(await focusedId(), 'nav:movies', 'Up returns to the selected tab');
+  });
+
+  it('Continue Watching on Home: long press OK opens a menu; remove keeps My List and progress', async () => {
+    await goto('/', 1200);
+    await pressUntil('ArrowDown', (id) => id?.startsWith('continue:'));
+    const id = await focusedId();
+    const metaId = id.slice('continue:'.length);
+    const before = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:library')).data);
+    // Long press: OK held down.
+    await page.keyboard.down('Enter');
+    await wait(900);
+    await page.keyboard.up('Enter');
+    await waitForFocus((f) => f === 'continue-menu:resume');
+    assert.equal(await page.evaluate(() => location.hash), '#/', 'a long press does not start playback');
+    await pressUntil('ArrowDown', (f) => f === 'continue-menu:remove');
+    await press('Enter');
+    await wait(500);
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:library')).data);
+    assert.ok(!after.continueWatching.some((c) => c.metaId === metaId), 'removed from Continue Watching');
+    assert.deepEqual(after.list, before.list, 'My List untouched');
+    assert.deepEqual(after.progress, before.progress, 'viewing progress untouched');
+    assert.equal(await page.locator(`[data-nav-id="continue:${metaId}"]`).count(), 0);
+  });
+
   it('discover: pick a mood, see its best titles, Back returns to the moods', async () => {
     await goto('/discover', 1200);
     assert.ok(await page.isVisible('text=What are you in the mood for?'));
