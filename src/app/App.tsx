@@ -139,7 +139,6 @@ export function App() {
   useEffect(() => {
     if (!booted) return;
     focusManager.restoreRoute(routerStore.getState().path, { preferSaved: wasBack });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, booted]);
 
   // "First usable screen": the first frame after boot in which something can take remote input.

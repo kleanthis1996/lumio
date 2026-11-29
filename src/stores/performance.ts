@@ -111,7 +111,6 @@ export function artWidth(kind: ArtKind): number {
 /** Re-renders when the tier or the window geometry changes. */
 export function useArtWidth(kind: ArtKind): number {
   const v = useSyncExternalStore(subscribeGeometry, getGeometry, getGeometry);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- v invalidates the measurement
   return useMemo(() => artWidth(kind), [kind, v]);
 }
 

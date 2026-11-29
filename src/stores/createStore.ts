@@ -52,7 +52,6 @@ export function createStore<T extends object>(initial: T, options: StoreOptions<
       return () => listeners.delete(listener);
     },
     use<S>(selector: (s: T) => S): S {
-      // eslint-disable-next-line react-hooks/rules-of-hooks
       return useSyncExternalStore(
         (cb) => store.subscribe(cb),
         () => selector(state),

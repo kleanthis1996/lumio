@@ -186,7 +186,7 @@ function classifyMediaError(error: MediaError | null): PlaybackError {
 export function srtToVtt(srt: string): string {
   const body = srt
     .replace(/\r+/g, '')
-    .replace(/^﻿/, '')
+    .replace(/^\uFEFF/, '')
     .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
   return `WEBVTT\n\n${body}`;
 }
