@@ -7,6 +7,8 @@
  * to play those ids. It is a separate, sandboxed frame: it cannot touch the app.
  */
 
+import { lunaCall, platform } from '../../platform/platform';
+
 export const TRAILER_DELAY_MS = 5000;
 /** The trailer is shown only after it has played steadily this long (the player's own start-up icons are gone by then). */
 export const TRAILER_REVEAL_MS = 1200;
@@ -94,4 +96,20 @@ export function openInYouTubeApp(ytId: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** LG webOS: the YouTube app's id and its documented launch parameter. */
+export const WEBOS_YOUTUBE_APP = 'youtube.leanback.v4';
+
+/**
+ * Opens the trailer in the TV's own YouTube app: Android TV through the LUMIO host, LG webOS
+ * through the system application manager. Resolves false when that is not possible, so the
+ * page can play it itself.
+ */
+export async function openTrailerExternally(ytId: string): Promise<boolean> {
+  if (!isYouTubeId(ytId)) return false;
+  if (openInYouTubeApp(ytId)) return true;
+  if (platform() !== 'webos') return false;
+  const reply = await lunaCall('luna://com.webos.applicationManager/launch', { id: WEBOS_YOUTUBE_APP, params: { contentTarget: `v=${ytId}` } });
+  return reply?.returnValue === true;
 }

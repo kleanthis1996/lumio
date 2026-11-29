@@ -1,4 +1,5 @@
 import { findNext, type Direction, type NavMemory, type NavNode } from './spatial';
+import { exitApp, remoteKey } from '../platform/platform';
 
 /**
  * DOM side of TV navigation.
@@ -37,6 +38,14 @@ class FocusManager {
     const onKey = (e: KeyboardEvent) => this.onKeyDown(e);
     const onKeyUp = (e: KeyboardEvent) => this.onKeyUp(e);
     const onFocus = (e: FocusEvent) => this.onFocusIn(e);
+    // Pointer remotes (LG Magic Remote, mouse): pointing at an item focuses it, like the D-pad.
+    const onPointer = (e: MouseEvent) => {
+      if (!this.enabled || (e.movementX === 0 && e.movementY === 0)) return;
+      const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(FOCUSABLE);
+      if (!el || el === document.activeElement || !this.activeScope().contains(el)) return;
+      el.focus({ preventScroll: true });
+    };
+    window.addEventListener('mousemove', onPointer, { passive: true });
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     document.addEventListener('focusin', onFocus);
@@ -55,6 +64,7 @@ class FocusManager {
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('mousemove', onPointer);
       document.removeEventListener('focusin', onFocus);
       observer.disconnect();
       clearTimeout(pending);
@@ -260,7 +270,8 @@ class FocusManager {
       return true;
     }
     if (key === 'Escape' || key === 'GoBack' || key === 'BrowserBack' || (key === 'Backspace' && !editable)) {
-      this.back();
+      // Nothing left to go back to (Home root): on LG webOS the app closes itself.
+      if (!this.back() && key === 'GoBack') exitApp();
       return true;
     }
     if (key === 'Enter') {
@@ -302,7 +313,7 @@ class FocusManager {
         return;
       }
     }
-    if (this.handleKey(e.key, e)) e.preventDefault();
+    if (this.handleKey(remoteKey(e), e)) e.preventDefault();
   }
 
   private onKeyUp(e: KeyboardEvent) {

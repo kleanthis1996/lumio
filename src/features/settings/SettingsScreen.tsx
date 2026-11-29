@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Screen } from '../../app/AppShell';
 import { navigate, paths } from '../../app/router';
 import { LumioLogo } from '../../brand/LumioLogo';
+import { platform } from '../../platform/platform';
 import { Button, Chip, Toggle } from '../../components/buttons/Button';
 import { Icon, type IconName } from '../../components/icons';
 import { Modal } from '../../components/overlays/Modal';
@@ -208,7 +209,7 @@ function DisplaySection() {
       <Choice<TrailerMode>
         rowId="pref-trailers"
         label={t('settings.display.trailers')}
-        description={t('settings.display.trailersHint')}
+        description={platform() === 'webos' ? t('settings.display.trailersHintWebos') : t('settings.display.trailersHint')}
         value={a.trailers}
         options={[
           { value: 'sound', label: t('settings.trailers.sound') },

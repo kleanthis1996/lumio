@@ -507,6 +507,7 @@ export const en = {
   'settings.display.introSoundHint': "A short sound with the startup animation. It follows the TV volume.",
   'settings.display.trailers': "Trailers",
   'settings.display.trailersHint': "Plays a title's trailer after a few seconds on Home, when the catalog provides one.",
+  'settings.display.trailersHintWebos': "On LG TVs trailers don’t play by themselves on Home. On a title’s page, “Trailer” opens it in the YouTube app.",
   'settings.trailers.sound': "With sound",
   'settings.trailers.muted': "Muted",
   'settings.trailers.off': "Off",

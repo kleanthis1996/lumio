@@ -487,6 +487,7 @@ export const el: Record<MessageKey, string> = {
   'settings.display.introSoundHint': "Ένας σύντομος ήχος με την εισαγωγή. Ακολουθεί την ένταση της τηλεόρασης.",
   'settings.display.trailers': "Τρέιλερ",
   'settings.display.trailersHint': "Παίζει το τρέιλερ ενός τίτλου μετά από λίγα δευτερόλεπτα στην Αρχική, όταν ο κατάλογος το παρέχει.",
+  'settings.display.trailersHintWebos': "Στις τηλεοράσεις LG τα τρέιλερ δεν παίζουν μόνα τους στην Αρχική. Στη σελίδα ενός τίτλου, το «Τρέιλερ» το ανοίγει στην εφαρμογή YouTube.",
   'settings.trailers.sound': "Με ήχο",
   'settings.trailers.muted': "Χωρίς ήχο",
   'settings.trailers.off': "Όχι",

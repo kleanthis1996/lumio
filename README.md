@@ -4,7 +4,7 @@
 
 LUMIO is an independent, TV-first entertainment client for Stremio-compatible addons, built with React and TypeScript, designed for Android TV and developed in a desktop browser. It is not affiliated with or endorsed by Stremio, and it does not host or provide any media.
 
-> **Project stage:** early development (v0.1.0). The web application runs and has automated tests. The Android TV host app (`android/`) builds in Android Studio and runs on a real Android TV box; LG webOS is not supported yet. See [Status](#status--what-is-real-simulated-and-pending) for exactly what is implemented, simulated or pending.
+> **Project stage:** early development (v0.1.0). The web application runs and has automated tests. The Android TV host app (`android/`) builds in Android Studio and runs on a real Android TV box; an LG webOS build exists but has not yet been run on a TV. See [Status](#status--what-is-real-simulated-and-pending) for exactly what is implemented, simulated or pending.
 
 ## Product vision
 
@@ -123,12 +123,12 @@ Full command list: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). In the original
 | Experience levels Standard / Advanced / Expert, explanation dialog, optional PIN, action-level permission checks | **Working** |
 | Smart Play: fetch → validate → rank (quality, format, device support, declared audio language) → attempt → automatic fallback | **Working** (unit + e2e tested) |
 | Mid-playback failure detection (player errors, 30 s stalls) and recovery at the same position | **Working** (unit + e2e tested with the demo source that fails at 45 s) |
-| Independent app / audio / subtitle language preferences; English-first audio with fallback (English → app language → stream default) and per-title hand picks; subtitle size / position / look applied live during playback (also from the player's Playback settings) | **Working** in the web layer and demo (unit + e2e tested); browser subtitle positioning measured in Chrome. Android Media3 parts (preferred audio languages, `SubtitleView` style) **syntax-checked, to test on the box**. LG webOS: not yet a target |
+| Independent app / audio / subtitle language preferences; English-first audio with fallback (English → app language → stream default) and per-title hand picks; subtitle size / position / look applied live during playback (also from the player's Playback settings) | **Working** in the web layer and demo (unit + e2e tested); browser subtitle positioning measured in Chrome. Android Media3 parts (preferred audio languages, `SubtitleView` style) **syntax-checked, to test on the box**. LG webOS: same web layer through `<video>` (`audioTracks` where the TV has it), to test on the TV |
 | Remote navigation: top bar, rows with memory, focus restoration, focus traps, focus captions, visible Back, text size | **Working** (e2e tested by keyboard) |
 | Addon protocol (manifest validation, catalogs, search, meta, streams, subtitles) against real HTTP addons | **Working** |
 | Browser playback of direct HTTP(S) MP4/WebM | **Implemented**; exercised only with the fixture addon’s optional sample video |
 | LUMIO AI | **Working on-device intent parser** (rule-based, Greek + English), not a language model; results are always real catalog titles. Themes/plots/actors are **not understood yet** (needs richer metadata or a model; kept on-device by decision) |
-| LUMIO AI voice input (Greek/English), edge illumination, listening / processing / responding / error states, text fallback | **Implemented**: Web Speech API path e2e-tested with a simulated recogniser; Android TV SpeechRecognizer path unit-tested against a fake bridge, **not yet tested on a device** (needs a remote/box with a microphone). LG webOS: **not yet supported** |
+| LUMIO AI voice input (Greek/English), edge illumination, listening / processing / responding / error states, text fallback | **Implemented**: Web Speech API path e2e-tested with a simulated recogniser; Android TV SpeechRecognizer path unit-tested against a fake bridge, **not yet tested on a device** (needs a remote/box with a microphone). LG webOS: **not supported** (no documented speech API for apps); typing and prompts instead |
 | Brand system (curved-L symbol, wordmark, app icon, TV banner, monochrome/white variants, loaders) | **Implemented** — see `docs/BRAND.md` |
 | Startup intro: the owner's intro film (≈5.2 s with sound; ≈2.3 s "Short" later; Off; any key skips), with a drawn SVG intro as automatic fallback | **Implemented and e2e tested** in Chrome (film and fallback). On the Android box **not yet verified** (WebView H.264 playback and sound without a key press; if sound is refused it plays muted) |
 | Home: hero with compact Continue card, Popular movies, Popular series, Categories | **Working** (unit + e2e tested) |
@@ -148,7 +148,7 @@ Full command list: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). In the original
 | Torrent (P2P) playback | **Not available**: shown as unsupported, never faked |
 | Bridge to the native player (`NativeBridgeEngine`, protocol v1) | **Working against a fake host** (unit tested) |
 | Native Android TV app (`android/`: WebView host, Media3 player, Back, WebView gate) | **Built and running** on the owner's Android TV box (debug APK from Android Studio); QR setup and debrid playback seen working there. Changes since then are Kotlin syntax-checked only until the next build |
-| LG webOS | **Not yet supported**: next platform target (packaging, Magic Remote, Back, video and voice limits to be verified on an LG TV) |
+| LG webOS | **Implemented, not yet run on a TV**: packaged web app (`npm run build:webos`, `ares-package`), LG Back/media keys, Magic Remote pointing, TV video player (MKV/HEVC/HDR), trailers via the YouTube app, voice unavailable. Boots from `file://` with a webOS user agent in an e2e test. See `docs/WEBOS.md` |
 
 ## Documentation
 
@@ -160,6 +160,7 @@ Index: [`docs/README.md`](docs/README.md)
 - [Playback engine](docs/PLAYBACK_ENGINE.md)
 - [Performance & device compatibility](docs/PERFORMANCE.md): device tiers, what adapts, lab measurements, device test matrix and targets
 - [Android TV](docs/ANDROID_TV.md) and [Android host app](android/README.md)
+- [LG webOS](docs/WEBOS.md): build, install with Developer Mode, platform differences
 - [Brand identity](docs/BRAND.md): symbol, variants, colours, intro, sound, loaders
 - [Security & privacy](docs/SECURITY.md)
 - [Development](docs/DEVELOPMENT.md)

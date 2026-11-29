@@ -1,5 +1,6 @@
 import { PlaybackError, type AudioTrack, type LoadOptions, type PlaybackCapabilities, type PlaybackEngine, type PlaybackSource, type SubtitleStyle } from '../types';
 import { toIso1 } from '../tracks';
+import { platform } from '../../platform/platform';
 
 /** HTMLMediaElement.audioTracks (Safari, webOS/Tizen browsers; not desktop Chrome). */
 interface MediaAudioTrack {
@@ -28,27 +29,43 @@ export class HtmlVideoEngine extends EngineEmitter implements PlaybackEngine {
   private style: SubtitleStyle = { textFraction: 0.068, bottomFraction: 0.075, background: true };
   private audioLanguages: string[] = [];
 
-  constructor() {
+  constructor(webos = platform() === 'webos') {
     super();
     this.video = document.createElement('video');
     this.video.className = 'lumio-video';
     this.video.playsInline = true;
     this.video.preload = 'auto';
-    this.video.crossOrigin = 'anonymous';
-    const canHls = this.video.canPlayType('application/vnd.apple.mpegurl') !== '';
-    const canHevc = this.video.canPlayType('video/mp4; codecs="hvc1"') !== '';
-    this.capabilities = {
-      engineId: 'html5',
-      displayName: 'Browser player',
-      simulated: false,
-      sourceKinds: canHls ? ['http', 'hls'] : ['http'],
-      containers: ['mp4', 'webm', 'mov', ...(canHls ? (['m3u8'] as const) : [])],
-      uncertainContainers: ['mkv'],
-      videoCodecs: ['h264', 'vp9', 'av1', ...(canHevc ? (['hevc'] as const) : [])],
-      hdr: false,
-      requiresWebReady: true,
-      subtitles: true,
-    };
+    // No crossOrigin attribute: debrid and addon servers rarely send CORS headers for video, and
+    // the picture is never read back (subtitles are fetched separately and added as blobs).
+    const canHls = this.video.canPlayType('application/vnd.apple.mpegurl') !== '' || webos;
+    const canHevc = this.video.canPlayType('video/mp4; codecs="hvc1"') !== '' || this.video.canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"') !== '';
+    this.capabilities = webos
+      ? {
+          // LG webOS: <video> uses the TV's own media pipeline (hardware decoders): MKV, MPEG-TS,
+          // HEVC and HDR10 play natively, so sources need not be "web-ready".
+          engineId: 'webos-video',
+          displayName: 'TV player',
+          simulated: false,
+          sourceKinds: ['http', 'hls'],
+          containers: ['mp4', 'mkv', 'webm', 'mov', 'ts', 'm3u8'],
+          uncertainContainers: ['avi'],
+          videoCodecs: ['h264', 'hevc', 'vp9', ...(this.video.canPlayType('video/mp4; codecs="av01.0.08M.08"') !== '' ? (['av1'] as const) : [])],
+          hdr: true,
+          requiresWebReady: false,
+          subtitles: true,
+        }
+      : {
+          engineId: 'html5',
+          displayName: 'Browser player',
+          simulated: false,
+          sourceKinds: canHls ? ['http', 'hls'] : ['http'],
+          containers: ['mp4', 'webm', 'mov', ...(canHls ? (['m3u8'] as const) : [])],
+          uncertainContainers: ['mkv'],
+          videoCodecs: ['h264', 'vp9', 'av1', ...(canHevc ? (['hevc'] as const) : [])],
+          hdr: false,
+          requiresWebReady: true,
+          subtitles: true,
+        };
     this.bindEvents();
   }
 

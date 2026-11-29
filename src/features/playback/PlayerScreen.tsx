@@ -10,6 +10,7 @@ import { languageLabel, useT } from '../../i18n';
 import { fetchSubtitles } from '../../integrations/stremio/subtitles/subtitles';
 import type { MetaDetail, Subtitle, Video } from '../../integrations/stremio/types';
 import { focusManager } from '../../navigation/focusManager';
+import { remoteKey } from '../../platform/platform';
 import { audioLanguageOrder, chooseAudioTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
 import { useResource } from '../../services/resource';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
@@ -324,7 +325,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (panel !== 'none' || !active) return;
-      const k = e.key;
+      const k = remoteKey(e);
       if (k === ' ' || k === 'MediaPlayPause') {
         e.preventDefault();
         togglePlay();
@@ -332,6 +333,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
       }
       if (k === 'MediaPlay') return void (engine.play(), poke());
       if (k === 'MediaPause') return void (engine.pause(), poke());
+      if (k === 'MediaStop') return void (e.preventDefault(), goBack());
       if (k === 'MediaFastForward') return void (e.preventDefault(), seekBy(30));
       if (k === 'MediaRewind') return void (e.preventDefault(), seekBy(-30));
       if (!visible) {

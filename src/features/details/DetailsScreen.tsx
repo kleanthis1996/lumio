@@ -18,7 +18,7 @@ import { toast } from '../../stores/ui';
 import { qualitySummary, SourcesLoader, useRankedStreams } from '../playback/SourcesPanel';
 import { resolvePlayTarget, type PlayTarget } from './playTarget';
 import { TrailerPlayer } from '../trailers/TrailerPlayer';
-import { openInYouTubeApp } from '../trailers/trailers';
+import { openTrailerExternally } from '../trailers/trailers';
 import { genreLabel, useT } from '../../i18n';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { preferencesStore } from '../../stores/preferences';
@@ -240,7 +240,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
               {saved ? t('list.inList') : t('list.addLong')}
             </Button>
             {m.trailerYtIds.length ? (
-              <Button size="lg" icon="movie" navId={`details:trailer:${m.id}`} onClick={() => (openInYouTubeApp(m.trailerYtIds[0]) ? undefined : setTrailer(m.trailerYtIds[0]))}>
+              <Button size="lg" icon="movie" navId={`details:trailer:${m.id}`} onClick={() => void openTrailerExternally(m.trailerYtIds[0]).then((opened) => (opened ? undefined : setTrailer(m.trailerYtIds[0])))}>
                 {t('details.trailer')}
               </Button>
             ) : null}

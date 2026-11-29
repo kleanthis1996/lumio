@@ -1,0 +1,16 @@
+{
+  "id": "app.lumio.tv",
+  "version": "0.1.0",
+  "vendor": "LUMIO",
+  "type": "web",
+  "main": "index.html",
+  "title": "LUMIO",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "splashBackground": "splash.png",
+  "bgColor": "#000000",
+  "iconColor": "#07071a",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredMemory": 400
+}

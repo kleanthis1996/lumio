@@ -70,3 +70,7 @@ Thumbs.db
 
 # ---------------------------------------------------------------- local tooling
 .claude/
+
+# LG webOS build output and packages
+dist-webos/
+*.ipk

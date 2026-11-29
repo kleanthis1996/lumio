@@ -4,6 +4,7 @@ import { fetchMeta } from '../../integrations/stremio/metadata/meta';
 import { preferencesStore } from '../../stores/preferences';
 import { perfStore } from '../../stores/performance';
 import { createLogger } from '../../utils/logger';
+import { platform } from '../../platform/platform';
 import { coverScale, embedUrl, metaOf, readPlayerMessage, TRAILER_DELAY_MS, TRAILER_LAYOUT, TRAILER_REVEAL_MS } from './trailers';
 
 const log = createLogger('trailers');
@@ -43,7 +44,10 @@ export function TrailerStage({ scope }: { scope: RefObject<HTMLElement | null> }
   const addonsRef = useRef(addons);
   addonsRef.current = addons;
 
-  const enabled = mode !== 'off' && !reduceMotion;
+  // LG webOS apps run from the TV's file system, which YouTube's embedded player refuses
+  // (no web address to identify the app): no automatic trailers there; the title page's
+  // Trailer button opens the TV's YouTube app instead.
+  const enabled = mode !== 'off' && !reduceMotion && platform() !== 'webos';
 
   useEffect(() => {
     const root = scope.current;

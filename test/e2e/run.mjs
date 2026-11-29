@@ -698,6 +698,51 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await ctx.close();
   });
 
+  it('LG webOS build: starts from the TV file system, LG Back key goes back then closes the app, Magic Remote pointing focuses', async () => {
+    const { execFileSync } = await import('node:child_process');
+    execFileSync(process.execPath, [join(root, 'scripts/build-webos.mjs')], { stdio: 'ignore' });
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, userAgent: 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0 Safari/537.36 WebAppManager', locale: 'en-US' });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await p.addInitScript(() => {
+      window.__closed = false;
+      window.webOSSystem = { close: () => (window.__closed = true) };
+      window.__csp = [];
+      document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+    });
+    await p.goto(`file://${join(root, 'dist-webos/index.html')}`);
+    await introGone(p);
+    await p.waitForSelector('.language-choices', { timeout: 6000 });
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('[data-nav-id="onboarding:demo"]');
+    await p.click('[data-nav-id="onboarding:demo"]');
+    await p.waitForSelector('.hero__title', { timeout: 8000 });
+    const lgKey = (code) =>
+      p.evaluate((c) => {
+        const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true });
+        Object.defineProperty(e, 'keyCode', { get: () => c });
+        window.dispatchEvent(e);
+      }, code);
+    await p.evaluate(() => (location.hash = '/movies'));
+    await p.waitForTimeout(800);
+    await lgKey(461);
+    await p.waitForTimeout(600);
+    assert.equal(await p.evaluate(() => location.hash), '#/', 'Back returns to Home');
+    assert.equal(await p.evaluate(() => window.__closed), false);
+    await lgKey(461);
+    await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.__closed), true, 'Back on the Home root closes the app');
+    const box = await p.locator('[data-nav-id="nav:series"]').boundingBox();
+    await p.mouse.move(box.x + 4, box.y + 4);
+    await p.mouse.move(box.x + 10, box.y + 8);
+    assert.equal(await p.evaluate(() => document.activeElement?.dataset.navId), 'nav:series', 'pointing focuses');
+    assert.deepEqual(await p.evaluate(() => window.__csp), []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   it('logged no runtime errors', () => {
     assert.deepEqual(consoleErrors, []);
   });
