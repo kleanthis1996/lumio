@@ -1,0 +1,63 @@
+import type { Subtitle } from '../integrations/stremio/types';
+import type { AudioTrack } from './types';
+
+/**
+ * Audio / subtitle language preferences, independent from the interface language.
+ * Nothing here guarantees availability: preferences only steer ranking and track choice
+ * among what sources and addons actually declare.
+ */
+
+export type AudioPref = 'auto' | 'el' | 'en';
+export type SubtitlePref = 'auto' | 'el' | 'en' | 'off';
+
+const ALIASES: Record<string, string> = { ell: 'el', gre: 'el', gr: 'el', eng: 'en', spa: 'es', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', ita: 'it', por: 'pt', rus: 'ru', tur: 'tr' };
+
+/** Normalise ISO 639-2 / common codes to ISO 639-1 ('ell' → 'el'). */
+export function toIso1(code: string | undefined): string {
+  const c = (code ?? '').toLowerCase().trim();
+  return ALIASES[c] ?? c;
+}
+
+/** Audio preference used for ranking; 'auto' means no language preference. */
+export function preferredAudioLanguage(pref: AudioPref): string | null {
+  return pref === 'auto' ? null : pref;
+}
+
+/**
+ * Which subtitle language to show, if any.
+ * - 'off' → none; 'el' / 'en' → that language.
+ * - 'auto' → the interface language when the audio is (declared or likely) in another language.
+ *   With a Greek interface and undeclared audio, Greek subtitles are wanted; with an English
+ *   interface and undeclared audio, none.
+ */
+export function wantedSubtitleLanguage(pref: SubtitlePref, appLocale: string, declaredAudio: string[]): string | null {
+  if (pref === 'off') return null;
+  if (pref !== 'auto') return pref;
+  if (declaredAudio.includes(appLocale)) return null;
+  if (declaredAudio.length === 0) return appLocale === 'en' ? null : appLocale;
+  return appLocale;
+}
+
+export interface SubtitleChoice {
+  subtitle: Subtitle | null;
+  wanted: string | null;
+  status: 'off' | 'matched' | 'unavailable';
+}
+
+/** Pick the first subtitle in the wanted language; never silently substitutes another language. */
+export function pickSubtitle(subtitles: Subtitle[], wanted: string | null): SubtitleChoice {
+  if (!wanted) return { subtitle: null, wanted: null, status: 'off' };
+  const match = subtitles.find((s) => toIso1(s.lang) === wanted);
+  return match ? { subtitle: match, wanted, status: 'matched' } : { subtitle: null, wanted, status: 'unavailable' };
+}
+
+/**
+ * Choose the audio track matching the preference among the tracks the stream really has.
+ * Returns null when there is no preference, no match, or the matching track is already selected.
+ */
+export function pickAudioTrack(tracks: AudioTrack[], preferred: string | null): AudioTrack | null {
+  if (!preferred || tracks.length < 2) return null;
+  const match = tracks.find((t) => toIso1(t.language) === preferred);
+  if (!match || match.selected) return null;
+  return match;
+}

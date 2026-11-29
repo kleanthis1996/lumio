@@ -1,0 +1,182 @@
+import type { MetaPreview, Video } from '../integrations/stremio/types';
+import { createStore, is } from './createStore';
+
+/** Local library: My List, per-video progress, watched state. */
+
+export interface LibraryItem {
+  id: string;
+  type: string;
+  name: string;
+  poster?: string;
+  background?: string;
+  year?: number;
+  genres: string[];
+  sourceAddonId?: string;
+  addedAt: number;
+}
+
+export interface VideoProgress {
+  position: number;
+  duration: number;
+  updatedAt: number;
+}
+
+/** "Continue watching" pointer: the most recent video for a title. */
+export interface ContinueEntry {
+  metaId: string;
+  type: string;
+  name: string;
+  poster?: string;
+  background?: string;
+  sourceAddonId?: string;
+  videoId: string;
+  season?: number;
+  episode?: number;
+  episodeTitle?: string;
+  thumbnail?: string;
+  updatedAt: number;
+}
+
+interface LibraryState {
+  list: LibraryItem[];
+  progress: Record<string, VideoProgress>;
+  watched: Record<string, number>;
+  continueWatching: ContinueEntry[];
+}
+
+export const WATCHED_THRESHOLD = 0.92;
+const MAX_PROGRESS_ENTRIES = 500;
+const MAX_CONTINUE = 40;
+
+export const libraryStore = createStore<LibraryState>(
+  { list: [], progress: {}, watched: {}, continueWatching: [] },
+  {
+    persist: {
+      key: 'library',
+      version: 1,
+      pick: (s) => s,
+      restore: (raw) => {
+        if (!is.record(raw)) return null;
+        const list = is.array(raw.list)
+          ? raw.list.filter((i): i is LibraryItem => is.record(i) && is.string(i.id) && is.string(i.type) && is.string(i.name)).map((i) => ({ ...i, genres: is.array(i.genres) ? i.genres : [] }))
+          : [];
+        const progress: Record<string, VideoProgress> = {};
+        if (is.record(raw.progress)) {
+          for (const [k, v] of Object.entries(raw.progress)) {
+            if (is.record(v) && is.number(v.position) && is.number(v.duration)) progress[k] = { position: v.position, duration: v.duration, updatedAt: is.number(v.updatedAt) ? v.updatedAt : 0 };
+          }
+        }
+        const watched: Record<string, number> = {};
+        if (is.record(raw.watched)) for (const [k, v] of Object.entries(raw.watched)) if (is.number(v)) watched[k] = v;
+        const continueWatching = is.array(raw.continueWatching)
+          ? raw.continueWatching.filter((c): c is ContinueEntry => is.record(c) && is.string(c.metaId) && is.string(c.videoId) && is.string(c.name))
+          : [];
+        return { list, progress, watched, continueWatching };
+      },
+    },
+  },
+);
+
+function toItem(meta: MetaPreview): LibraryItem {
+  return {
+    id: meta.id,
+    type: meta.type,
+    name: meta.name,
+    poster: meta.poster,
+    background: meta.background,
+    year: meta.year,
+    genres: meta.genres,
+    sourceAddonId: meta.sourceAddonId,
+    addedAt: Date.now(),
+  };
+}
+
+function prune<T>(record: Record<string, T & { updatedAt: number }>, max: number) {
+  const entries = Object.entries(record);
+  if (entries.length <= max) return record;
+  return Object.fromEntries(entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, max));
+}
+
+export const libraryActions = {
+  isSaved: (id: string) => libraryStore.getState().list.some((i) => i.id === id),
+
+  add(meta: MetaPreview) {
+    if (libraryActions.isSaved(meta.id)) return;
+    libraryStore.setState((s) => ({ list: [toItem(meta), ...s.list] }));
+  },
+
+  remove(id: string) {
+    libraryStore.setState((s) => ({ list: s.list.filter((i) => i.id !== id) }));
+  },
+
+  toggle(meta: MetaPreview): boolean {
+    if (libraryActions.isSaved(meta.id)) {
+      libraryActions.remove(meta.id);
+      return false;
+    }
+    libraryActions.add(meta);
+    return true;
+  },
+
+  /**
+   * Record playback progress. When a video passes the watched threshold it is marked as
+   * watched and, for series, Continue Watching advances to `nextVideo` (if any).
+   */
+  recordProgress(meta: MetaPreview, video: Video | null, position: number, duration: number, nextVideo?: Video | null) {
+    if (!(duration > 0) || position < 0) return;
+    const videoId = video?.id ?? meta.id;
+    const now = Date.now();
+    const finished = position / duration >= WATCHED_THRESHOLD;
+    libraryStore.setState((s) => {
+      const progress = prune({ ...s.progress, [videoId]: { position: finished ? 0 : position, duration, updatedAt: now } }, MAX_PROGRESS_ENTRIES);
+      const watched = finished ? { ...s.watched, [videoId]: now } : s.watched;
+      let continueWatching = s.continueWatching.filter((c) => c.metaId !== meta.id);
+      const target = finished ? nextVideo ?? null : video;
+      const keep = !finished || (finished && nextVideo);
+      if (keep && (position > 5 || finished)) {
+        continueWatching = [
+          {
+            metaId: meta.id,
+            type: meta.type,
+            name: meta.name,
+            poster: meta.poster,
+            background: meta.background,
+            sourceAddonId: meta.sourceAddonId,
+            videoId: target?.id ?? meta.id,
+            season: target?.season,
+            episode: target?.episode,
+            episodeTitle: target ? target.title : undefined,
+            thumbnail: target?.thumbnail,
+            updatedAt: now,
+          },
+          ...continueWatching,
+        ].slice(0, MAX_CONTINUE);
+      }
+      return { progress, watched, continueWatching };
+    });
+  },
+
+  removeFromContinue(metaId: string) {
+    libraryStore.setState((s) => ({ continueWatching: s.continueWatching.filter((c) => c.metaId !== metaId) }));
+  },
+
+  setWatched(videoId: string, watched: boolean) {
+    libraryStore.setState((s) => {
+      const next = { ...s.watched };
+      if (watched) next[videoId] = Date.now();
+      else delete next[videoId];
+      const progress = { ...s.progress };
+      if (watched) delete progress[videoId];
+      return { watched: next, progress };
+    });
+  },
+
+  clear() {
+    libraryStore.setState({ list: [], progress: {}, watched: {}, continueWatching: [] });
+  },
+};
+
+export function progressFraction(p: VideoProgress | undefined): number {
+  if (!p || !(p.duration > 0)) return 0;
+  return Math.min(1, Math.max(0, p.position / p.duration));
+}

@@ -1,0 +1,8 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+# Copied from ../dist by the copyWebBundle task
+app/src/main/assets/web/

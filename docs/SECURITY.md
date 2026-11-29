@@ -1,0 +1,41 @@
+# Security & privacy
+
+## Threat model
+LUMIO talks to third-party addons chosen by the user. Every addon response — manifests, catalog entries, metadata, stream objects, subtitles — is **untrusted data**. Addon text is never interpreted as instructions, markup or code.
+
+## Controls
+
+| Area | Control | Where |
+| --- | --- | --- |
+| Addon URLs | https only; plain http only for loopback/LAN hosts (with a visible warning); `stremio://` rewritten to https; userinfo (`user:pass@`) rejected; non-http schemes rejected; length cap | `utils/url.ts → normalizeManifestUrl` |
+| Installation | Never automatic; the user reviews the validated manifest (name, host, resources, types, P2P/adult/configurable flags, warnings) and confirms | `features/addons`, `addons/install.ts` |
+| Manifest validation | Required fields, type checks, length caps, control-character stripping, duplicate catalogs dropped, unknown resources flagged, stored manifests re-validated on load | `addons/manifest.ts`, `stores/addons.ts` |
+| Remote content | Metas, videos, streams, subtitles structurally validated and size-capped; image URLs limited to http(s)/`data:image`; external links http(s) only and opened with `noopener,noreferrer` | `metadata/normalize.ts`, `streams/streams.ts`, `subtitles/subtitles.ts`, `utils/url.ts` |
+| Rendering | All addon text rendered as React text nodes; no `dangerouslySetInnerHTML`; no `eval`; addon scripts are never executed | whole codebase |
+| Requests | Timeouts, response size limit (8 MB), retries only for transient errors, `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, cancellation on navigation | `client/http.ts` |
+| Logging | URLs reduced to origin + masked path segments; secret-looking keys masked; errors never embed URLs | `utils/logger.ts`, `client/errors.ts` |
+| Secrets | No credentials in source; no account login implemented; future auth keys must use a dedicated secure store (Android Keystore), never `localStorage` | `account/account.ts` |
+| Storage | Versioned, validated on read; corrupt data discarded; Settings → Storage shows usage and clears data | `stores/createStore.ts` |
+| Experience levels | Privileged actions (`install/remove/setEnabled/move` addons, demo toggle, PIN changes) check the level inside the action; hidden routes render an explanation, not the tool | `stores/experience.ts`, `stores/addons.ts` |
+| PIN | Optional 4-digit PIN; stored only as SHA-256(salt + PIN) with a 16-byte random salt; 5 wrong attempts → 60 s lockout; needed to raise the level, never to lower it. It is a household convenience lock, not strong authentication | `stores/experience.ts` |
+| LUMIO AI | On-device only; no request text leaves the device | `services/ai` |
+| Content-Security-Policy | Production builds: scripts only from the app itself, no `eval`, no plugins, no frames, no workers, no form posts, no `<base>`; e2e test asserts zero violations | `scripts/csp.mjs`, `scripts/build.mjs`, `vite.config.ts` |
+| Android host | UI served from `https://appassets.androidplatform.net` via WebViewAssetLoader; file/content access off; mixed content blocked; the WebView can never navigate to another origin; the bridge answers only while the top frame is the app origin; bridge arguments validated (http(s) URLs only, ids, finite numbers); torrent loads refused; native errors carry error-code names, never URLs; `allowBackup=false` | `android/app/…/MainActivity.kt`, `bridge/LumioBridge.kt` (not yet built) |
+| Diagnostics | `window.__lumioDebug` exposes only playback attempt outcomes/phase (no URLs, no tokens) | `stores/playback.ts` |
+
+## Privacy boundaries
+- Addons see the titles you browse and play. LUMIO shows the host of each addon so you know who you are talking to.
+- My List, progress, watched state, search history and preferences are stored **only on this device**.
+- The development `index.html` loads Manrope from Google Fonts. Packaged TV builds should self-host the font so no third-party request is made (see `DEVELOPMENT.md`).
+- Configured addon URLs often embed API keys in their path. They are stored locally (needed to call the addon), never logged in clear, and only the host is displayed in the UI.
+
+## Third-party addon risks
+Addons may be slow, unavailable, return incorrect data, track requests, or point to content you are not authorised to access. LUMIO does not host or provide media. Only install addons you trust.
+
+## Dependency & licence review
+Runtime dependencies: `react`, `react-dom` (MIT). Dev dependencies: Vite, @vitejs/plugin-react, esbuild, TypeScript, ESLint + typescript-eslint, react-hooks plugin, playwright-core (all MIT / Apache-2.0 / BSD). No code was copied from Stremio repositories. stremio-core (MIT) is the planned path for account features; stremio-web is GPL-2.0 and is used for reference only.
+
+## Known gaps
+- The Content-Security-Policy (`scripts/csp.mjs`) is applied to production builds only; the Vite dev server and the single-file preview run without it. `style-src` allows inline style attributes (React).
+- The Android host (`android/`) has not been built or security-reviewed on a device yet.
+- `connect-src *` is inherent to an addon client: users can add any https addon.

@@ -1,0 +1,12 @@
+{
+  "//": "Used only in environments where @types/react cannot be installed. Maps React to a minimal local declaration so the non-JSX logic is still fully type-checked. On a normal machine use tsconfig.json (npm run typecheck).",
+  "extends": "./tsconfig.test.json",
+  "compilerOptions": {
+    "paths": {
+      "react": ["./scripts/offline-types/react.d.ts"],
+      "react/jsx-runtime": ["./scripts/offline-types/jsx-runtime.d.ts"],
+      "react-dom/client": ["./scripts/offline-types/react-dom-client.d.ts"]
+    }
+  },
+  "include": ["src", "test/unit", "test/fixtures", "scripts/offline-types"]
+}

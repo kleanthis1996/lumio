@@ -1,0 +1,158 @@
+import { validateManifest } from '../integrations/stremio/addons/manifest';
+import { inspectAddon } from '../integrations/stremio/addons/install';
+import { DEMO_ADDON_ID, DEMO_TRANSPORT_URL } from '../integrations/stremio/demo/demoAddon';
+import type { AddonDescriptor, Manifest } from '../integrations/stremio/types';
+import { createLogger } from '../utils/logger';
+import { DEFAULT_ADDON_URLS } from '../config/defaultAddons';
+import { requireLevel } from './experience';
+import { createStore, is } from './createStore';
+
+const log = createLogger('addons');
+
+export interface InstalledAddon {
+  transportUrl: string;
+  manifest: Manifest;
+  enabled: boolean;
+  origin: 'demo' | 'user';
+  installedAt: number;
+  status: 'ok' | 'checking' | 'error';
+  lastError?: string;
+  lastCheckedAt?: number;
+}
+
+interface AddonState {
+  installed: InstalledAddon[];
+  /** Enabled addons in priority order — derived, kept referentially stable. */
+  active: AddonDescriptor[];
+}
+
+function deriveActive(installed: InstalledAddon[]): AddonDescriptor[] {
+  return installed.filter((a) => a.enabled).map((a) => ({ transportUrl: a.transportUrl, manifest: a.manifest }));
+}
+
+export const addonStore = createStore<AddonState>(
+  { installed: [], active: [] },
+  {
+    persist: {
+      key: 'addons',
+      version: 1,
+      pick: (s) => ({ installed: s.installed.map(({ status: _s, lastError: _e, ...rest }) => ({ ...rest, status: 'ok' as const })) }),
+      restore: (raw) => {
+        if (!is.record(raw) || !is.array(raw.installed)) return null;
+        const installed: InstalledAddon[] = [];
+        for (const item of raw.installed) {
+          if (!is.record(item) || !is.string(item.transportUrl)) continue;
+          // Re-validate stored manifests: storage is not a trusted source either.
+          const v = validateManifest(item.manifest);
+          if (!v.ok || !v.manifest) continue;
+          installed.push({
+            transportUrl: item.transportUrl,
+            manifest: v.manifest,
+            enabled: item.enabled !== false,
+            origin: item.origin === 'demo' ? 'demo' : 'user',
+            installedAt: is.number(item.installedAt) ? item.installedAt : Date.now(),
+            status: 'ok',
+          });
+        }
+        return { installed, active: deriveActive(installed) };
+      },
+    },
+  },
+);
+
+function update(fn: (list: InstalledAddon[]) => InstalledAddon[]) {
+  addonStore.setState((s) => {
+    const installed = fn(s.installed);
+    return { installed, active: deriveActive(installed) };
+  });
+}
+
+function patch(transportUrl: string, changes: Partial<InstalledAddon>) {
+  update((list) => list.map((a) => (a.transportUrl === transportUrl ? { ...a, ...changes } : a)));
+}
+
+function installUnchecked(transportUrl: string, manifest: Manifest, origin: 'demo' | 'user') {
+    const existing = addonStore.getState().installed.find((a) => a.transportUrl === transportUrl || (a.manifest.id === manifest.id && a.origin === origin && origin === 'demo'));
+    if (existing) {
+      patch(existing.transportUrl, { manifest, enabled: true, status: 'ok', lastError: undefined });
+      return;
+    }
+    update((list) => [...list, { transportUrl, manifest, enabled: true, origin, installedAt: Date.now(), status: 'ok' }]);
+    log.info(`installed ${manifest.id}`);
+}
+
+export const addonActions = {
+  isInstalled(transportUrl: string) {
+    return addonStore.getState().installed.some((a) => a.transportUrl === transportUrl);
+  },
+
+  /** Installs a manifest the user has reviewed. Never called automatically for user addons. Advanced only. */
+  install(transportUrl: string, manifest: Manifest, origin: 'demo' | 'user' = 'user') {
+    requireLevel('advanced');
+    installUnchecked(transportUrl, manifest, origin);
+  },
+
+  remove(transportUrl: string) {
+    requireLevel('advanced');
+    update((list) => list.filter((a) => a.transportUrl !== transportUrl));
+  },
+
+  setEnabled(transportUrl: string, enabled: boolean) {
+    requireLevel('advanced');
+    patch(transportUrl, { enabled });
+  },
+
+  move(transportUrl: string, delta: -1 | 1) {
+    requireLevel('advanced');
+    update((list) => {
+      const i = list.findIndex((a) => a.transportUrl === transportUrl);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= list.length) return list;
+      const next = [...list];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  },
+
+  /** Re-fetch and re-validate a manifest; records connection errors without uninstalling. */
+  async refresh(transportUrl: string) {
+    patch(transportUrl, { status: 'checking' });
+    const result = await inspectAddon(transportUrl);
+    if (result.ok) patch(transportUrl, { manifest: result.manifest, status: 'ok', lastError: undefined, lastCheckedAt: Date.now() });
+    else patch(transportUrl, { status: 'error', lastError: result.errors[0], lastCheckedAt: Date.now() });
+    return result;
+  },
+
+  async refreshAll() {
+    await Promise.allSettled(addonStore.getState().installed.filter((a) => a.enabled).map((a) => addonActions.refresh(a.transportUrl)));
+  },
+
+  async enableDemo() {
+    requireLevel('advanced');
+    const result = await inspectAddon(DEMO_TRANSPORT_URL);
+    if (result.ok) installUnchecked(DEMO_TRANSPORT_URL, result.manifest, 'demo');
+  },
+
+  disableDemo() {
+    requireLevel('advanced');
+    const demo = addonStore.getState().installed.find((a) => a.origin === 'demo');
+    if (demo) patch(demo.transportUrl, { enabled: false });
+  },
+
+  /**
+   * First-run setup: installs the distribution's default content sources (config/defaultAddons).
+   * Not user-triggered and not privileged; it never removes or re-enables anything the user changed.
+   */
+  async installDefaults(urls: string[] = DEFAULT_ADDON_URLS) {
+    const results = await Promise.all(urls.map((u) => inspectAddon(u)));
+    for (const r of results) {
+      if (!r.ok || addonActions.isInstalled(r.transportUrl)) continue;
+      installUnchecked(r.transportUrl, r.manifest, r.transportUrl === DEMO_TRANSPORT_URL ? 'demo' : 'user');
+    }
+    return results.filter((r) => r.ok).length;
+  },
+};
+
+export const selectDemoActive = (s: AddonState) => s.installed.some((a) => a.origin === 'demo' && a.enabled);
+export const selectHasUserAddons = (s: AddonState) => s.installed.some((a) => a.origin === 'user' && a.enabled);
+export const isDemoAddonId = (id: string | undefined) => id === DEMO_ADDON_ID;

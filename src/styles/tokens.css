@@ -1,0 +1,124 @@
+/*
+ * LUMIO design tokens — the single source of truth for colour, type, spacing,
+ * radius, motion and layout. Components must reference these variables only.
+ *
+ * Units: the whole UI is authored in rem. The TV stage sets the root font-size
+ * (16px on a 1920×1080 canvas, 32px on 3840×2160), so every token scales together.
+ */
+:root {
+  /* Brand palette (locked) */
+  --lumio-midnight: #080d1b;
+  --lumio-navy: #111a30;
+  --lumio-indigo: #17264a;
+  --lumio-blue: #5b9cff;
+  --lumio-blue-hover: #78b0ff;
+  --lumio-ice: #b9d7ff;
+  --text-primary: #f5f7fc;
+  --text-secondary: #929db2;
+  --surface-border: #263754;
+
+  /* Semantic colour */
+  --color-bg: var(--lumio-midnight);
+  --color-surface: var(--lumio-navy);
+  --color-surface-raised: var(--lumio-indigo);
+  --color-surface-glass: rgb(17 26 48 / 0.72);
+  --color-accent: var(--lumio-blue);
+  --color-accent-hover: var(--lumio-blue-hover);
+  --color-accent-soft: rgb(91 156 255 / 0.16);
+  --color-focus: var(--lumio-ice);
+  --color-text: var(--text-primary);
+  --color-text-muted: var(--text-secondary);
+  --color-text-on-accent: #06101f;
+  --color-border: var(--surface-border);
+  --color-success: #6fd3a8;
+  --color-warning: #f2c46d;
+  --color-danger: #ff7b8a;
+  --color-demo: #c6a8ff;
+
+  /* Gradients (used sparingly) */
+  --gradient-hero-left: linear-gradient(90deg, rgb(8 13 27 / 0.96) 0%, rgb(8 13 27 / 0.78) 34%, rgb(8 13 27 / 0.12) 70%, rgb(8 13 27 / 0) 100%);
+  --gradient-hero-bottom: linear-gradient(0deg, var(--lumio-midnight) 0%, rgb(8 13 27 / 0.6) 22%, rgb(8 13 27 / 0) 48%);
+  --gradient-card-scrim: linear-gradient(0deg, rgb(8 13 27 / 0.92) 0%, rgb(8 13 27 / 0) 60%);
+  --gradient-arc: linear-gradient(90deg, var(--lumio-blue) 0%, var(--lumio-ice) 100%);
+
+  /* Typography */
+  --font-family: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-heavy: 800;
+  /* TV minimum readable size is ~18px at 1080p (1.125rem). Nothing smaller. */
+  --text-xs: 1.125rem;
+  --text-sm: 1.25rem;
+  --text-md: 1.375rem;
+  --text-lg: 1.625rem;
+  --text-xl: 2rem;
+  --text-2xl: 2.625rem;
+  --text-3xl: 3.5rem;
+  --text-display: 4.5rem;
+  --leading-tight: 1.1;
+  --leading-snug: 1.3;
+  --leading-body: 1.5;
+  --tracking-wordmark: 0.32em;
+  --tracking-label: 0.08em;
+
+  /* Spacing scale (rem) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+
+  /* TV layout */
+  --safe-x: 6rem; /* 5% of 1920 — overscan-safe horizontal margin */
+  --safe-y: 3.375rem; /* 5% of 1080 */
+  --nav-height: 4.5rem;
+  --row-gap: var(--space-12);
+  --card-gap: var(--space-6);
+  --poster-width: 13.5rem; /* ~6.5 posters per 1080p row: premium density */
+  --landscape-width: 25rem;
+  --grid-poster-width: 13.5rem;
+  --hero-height: 41rem;
+  --focus-ring-width: 0.25rem;
+  --focus-scale: 1.06;
+
+  /* Radius */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-card: 0 0.75rem 2rem rgb(0 0 0 / 0.35);
+  --shadow-focus: 0 0 0 var(--focus-ring-width) var(--color-focus), 0 1.25rem 3rem rgb(0 0 0 / 0.55);
+  --shadow-modal: 0 2rem 6rem rgb(0 0 0 / 0.6);
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1.15);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 420ms;
+
+  /* Z layers */
+  --z-rail: 20;
+  --z-player: 60;
+  --z-modal: 80;
+  --z-toast: 90;
+  --z-dev: 100;
+}
+
+[data-reduce-motion='true'] {
+  --duration-fast: 0ms;
+  --duration-base: 0ms;
+  --duration-slow: 0ms;
+  --focus-scale: 1;
+}

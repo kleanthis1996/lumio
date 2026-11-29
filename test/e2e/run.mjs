@@ -1,0 +1,352 @@
+// End-to-end tests: drive the built app (dist/) in headless Chrome with the keyboard only,
+// the way a TV remote would.   npm run test:e2e   (CHROME_PATH=/path/to/chrome to override)
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { serveStatic } from '../../scripts/serve.mjs';
+import { startTestAddon } from '../../scripts/test-addon.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+let server, addonServer, browser, page, base, addonUrl;
+const consoleErrors = [];
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const press = async (key, times = 1) => {
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.press(key);
+    await wait(150);
+  }
+};
+const focusedId = () => page.evaluate(() => document.activeElement?.getAttribute('data-nav-id') ?? document.activeElement?.tagName ?? null);
+const waitForFocus = async (predicate, timeout = 5000) => {
+  const start = Date.now();
+  let id;
+  while (Date.now() - start < timeout) {
+    id = await focusedId();
+    if (predicate(id)) return id;
+    await wait(80);
+  }
+  throw new Error(`focus condition not met; focused: ${id}`);
+};
+const pressUntil = async (key, predicate, max = 10) => {
+  for (let i = 0; i < max; i++) {
+    if (predicate(await focusedId())) return;
+    await press(key);
+  }
+  assert.ok(predicate(await focusedId()), `could not reach target with ${key}; focused ${await focusedId()}`);
+};
+const goto = async (path, ms = 900) => {
+  await page.evaluate((p) => {
+    location.hash = p;
+  }, path);
+  await wait(ms);
+};
+const debug = (fn) => page.evaluate((f) => window.__lumioDebug[f](), fn);
+const shot = (name) => page.screenshot({ path: join(root, 'test/e2e/artifacts', `${name}.png`) }).catch(() => undefined);
+
+before(async () => {
+  await mkdir(join(root, 'test/e2e/artifacts'), { recursive: true });
+  server = await serveStatic(join(root, 'dist'), 0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  addonServer = await startTestAddon(0);
+  addonUrl = `http://127.0.0.1:${addonServer.address().port}/manifest.json`;
+  const args = process.getuid?.() === 0 ? ['--no-sandbox'] : [];
+  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args } : { channel: 'chrome', args });
+  page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, locale: 'en-US' });
+  page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && consoleErrors.push(m.text()));
+  page.on('pageerror', (e) => consoleErrors.push(e.message));
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener('securitypolicyviolation', (e) => window.__cspViolations.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await page.goto(base);
+});
+
+after(async () => {
+  await browser?.close();
+  server?.close();
+  addonServer?.close();
+});
+
+describe('LUMIO end-to-end (remote / keyboard only)', () => {
+  it('onboarding: language suggested from the device, then one button to start', async () => {
+    await page.waitForSelector('.language-choices', { timeout: 6000 });
+    assert.equal(await waitForFocus((id) => id?.startsWith('lang:')), 'lang:en');
+    await press('Enter');
+    await waitForFocus((id) => id === 'onboarding:start');
+    await press('Enter');
+    await page.waitForSelector('.hero__title', { timeout: 6000 });
+    await waitForFocus((id) => id?.startsWith('hero:play'));
+    assert.ok(await page.isVisible('.demo-badge'), 'demo content is labelled');
+  });
+
+  it('Standard mode shows the simple navigation with text labels only', async () => {
+    const labels = await page.locator('.topnav__item').allTextContents();
+    assert.deepEqual(labels, ['Home', 'Movies', 'Series', 'Discover', 'LUMIO AI', 'My List', 'Search', 'Settings']);
+    await press('ArrowUp');
+    assert.equal(await focusedId(), 'nav:home', 'Up from the hero reaches the navigation on the current page');
+    await press('ArrowRight', 2);
+    assert.equal(await focusedId(), 'nav:series');
+    await press('ArrowDown');
+    assert.ok((await focusedId()).startsWith('hero:'), 'Down returns to the content');
+  });
+
+  it('carousels: predictable rows and per-row memory', async () => {
+    await pressUntil('ArrowDown', (id) => id?.includes('/movie/trending:'));
+    await press('ArrowRight', 3);
+    const fourth = await focusedId();
+    await press('ArrowDown');
+    assert.ok((await focusedId()).includes('/series/popular:'));
+    await press('ArrowUp');
+    assert.equal(await focusedId(), fourth);
+  });
+
+  it('details: Enter opens, Back restores focus; Standard mode has no source controls', async () => {
+    const card = await focusedId();
+    await press('Enter');
+    await waitForFocus((id) => id?.startsWith('details:play:'));
+    assert.equal(await page.locator('[data-nav-id^="details:sources:"]').count(), 0);
+    assert.ok(await page.isVisible('[data-nav-id="screen:back"]'), 'a visible Back button exists');
+    await press('Escape');
+    await waitForFocus((id) => id === card, 5000);
+  });
+
+  it('My List persists across a restart', async () => {
+    await goto('/details/movie/lumiodemo%3Asignal-fire', 1500);
+    await waitForFocus((id) => id?.startsWith('details:play:'));
+    await press('ArrowRight');
+    assert.equal(await focusedId(), 'details:list:lumiodemo:signal-fire');
+    await press('Enter');
+    await page.waitForSelector('text=In My List');
+    await page.reload();
+    await page.waitForSelector('.app', { timeout: 6000 });
+    await goto('/library');
+    await page.waitForSelector('[data-nav-id="library:lumiodemo:signal-fire"]');
+  });
+
+  it('Smart Play: one Play button, automatic fallback when the best source fails, no technical info', async () => {
+    await goto('/play/movie/lumiodemo%3Asmall-hours', 400);
+    await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
+    assert.deepEqual(await debug('attempts'), ['failed', 'success']);
+    assert.equal(await page.locator('.player__source-chip').count(), 0, 'no source info in Standard mode');
+    assert.equal(await page.locator('[data-nav-id="player:sources"]').count(), 0);
+    await waitForFocus((id) => id === 'player:toggle');
+    await press(' ');
+    assert.equal(await page.getAttribute('[data-nav-id="player:toggle"]', 'aria-label'), 'Play');
+    await press(' ');
+  });
+
+  it('Smart Play: recovers automatically when the source fails during playback, keeping the position', async () => {
+    // "Iron Orchard": its best demo source drops 45 s in, by design.
+    await goto('/play/movie/lumiodemo%3Airon-orchard', 400);
+    await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
+    await waitForFocus((id) => id === 'player:toggle');
+    await press('ArrowUp');
+    assert.equal(await focusedId(), 'player:seek');
+    await press('ArrowRight', 4);
+    const start = Date.now();
+    while ((await debug('recoveries')) < 1 && Date.now() - start < 12000) await wait(200);
+    assert.equal(await debug('recoveries'), 1);
+    while ((await debug('phase')) !== 'active' && Date.now() - start < 15000) await wait(200);
+    assert.equal(await debug('phase'), 'active');
+    const position = await page.evaluate(() => Number(document.querySelector('.seekbar')?.getAttribute('aria-valuenow')));
+    assert.ok(position >= 40, `position preserved after recovery (${position}s)`);
+    await shot('recovered');
+  });
+
+  it('application lifecycle: going to the background pauses and saves the exact position', async () => {
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await wait(300);
+    assert.equal(await debug('engineStatus'), 'paused');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:library')).data.progress['lumiodemo:iron-orchard']?.position ?? 0);
+    assert.ok(saved >= 40, `progress saved on hide (${saved}s)`);
+    await page.evaluate(() => {
+      delete document.visibilityState;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  });
+
+  it('application lifecycle: leaving the player releases the playback session', async () => {
+    // Back walks the history: this player, the previous player, then the app.
+    for (let i = 0; i < 3 && !(await page.isVisible('.app')); i++) {
+      await press('Escape');
+      await wait(600);
+    }
+    await page.waitForSelector('.app', { timeout: 5000 });
+    assert.equal(await debug('phase'), 'cancelled');
+    assert.equal(await debug('engineStatus'), 'idle');
+  });
+
+  it('Standard users cannot reach technical tools by URL', async () => {
+    await goto('/addons');
+    assert.ok(await page.isVisible('text=Available in Advanced mode'));
+    await goto('/diagnostics');
+    assert.ok(await page.isVisible('text=Available in Advanced mode'));
+  });
+
+  it('search groups results by type; Down from the last row stays in content', async () => {
+    await goto('/search');
+    await waitForFocus((id) => id === 'search-input');
+    await page.keyboard.type('or', { delay: 40 });
+    await page.waitForSelector('.row__title:text("Movies")', { timeout: 5000 });
+    await press('ArrowDown');
+    if ((await focusedId()).startsWith('suggest:')) await press('ArrowDown');
+    assert.ok((await focusedId()).startsWith('search:movie:'));
+    await press('ArrowDown', 2);
+    assert.ok((await focusedId()).startsWith('search:series:'));
+  });
+
+  it('LUMIO AI: one-press prompts produce explained suggestions', async () => {
+    await goto('/ai');
+    await page.click('[data-nav-id="ai:ai.prompt.funny"]');
+    await page.waitForSelector('.ai-result .card', { timeout: 6000 });
+    assert.ok(await page.isVisible('.ai-result__why .tag:text("Comedy")'));
+  });
+
+  it('switches language to Greek everywhere and keeps it after a restart', async () => {
+    await goto('/settings/language');
+    await page.click('[data-nav-id="pref-applang:el"]');
+    await wait(300);
+    assert.equal(await page.textContent('[data-nav-id="nav:home"]'), 'Αρχική');
+    assert.equal(await page.getAttribute('html', 'lang'), 'el');
+    await page.reload();
+    await page.waitForSelector('.app', { timeout: 6000 });
+    assert.equal(await page.textContent('[data-nav-id="nav:home"]'), 'Αρχική');
+    await goto('/settings/language');
+    await page.click('[data-nav-id="pref-applang:en"]');
+    await wait(300);
+    assert.equal(await page.textContent('[data-nav-id="nav:home"]'), 'Home');
+  });
+
+  it('audio and subtitle preferences are independent of the app language', async () => {
+    await page.click('[data-nav-id="pref-audio:el"]');
+    await page.click('[data-nav-id="pref-subs:en"]');
+    const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:preferences')).data);
+    assert.equal(prefs.audio.language, 'el');
+    assert.equal(prefs.subtitles.language, 'en');
+    assert.equal(await page.getAttribute('html', 'lang'), 'en');
+  });
+
+  it('larger text scales the whole interface', async () => {
+    await goto('/settings/display');
+    const before = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    await page.click('[data-nav-id="pref-textsize:xlarge"]');
+    await wait(200);
+    const afterSize = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    assert.ok(afterSize > before * 1.2, `${before} → ${afterSize}`);
+    await page.click('[data-nav-id="pref-textsize:standard"]');
+  });
+
+  it('Advanced mode is explained before it is enabled, then reveals the advanced section', async () => {
+    await goto('/settings/experience');
+    await waitForFocus((id) => id === 'settings:experience');
+    await press('ArrowRight');
+    assert.equal(await focusedId(), 'level:standard');
+    await press('ArrowRight');
+    assert.equal(await focusedId(), 'level:advanced');
+    await press('Enter');
+    await page.waitForSelector('.modal >> text=Advanced mode adds technical tools');
+    await waitForFocus((id) => id === 'experience:enable');
+    await press('Enter');
+    await page.waitForSelector('[data-nav-id="settings:sources"]');
+    for (const id of ['sources', 'playback', 'addons', 'account', 'diagnostics', 'storage', 'security']) {
+      assert.ok(await page.isVisible(`[data-nav-id="settings:${id}"]`), id);
+    }
+    assert.equal(await page.locator('[data-nav-id="settings:developer"]').count(), 0, 'Expert tools stay hidden');
+  });
+
+  it('Advanced: manual source selection with focus trapped in the dialog', async () => {
+    await goto('/details/movie/lumiodemo%3Asignal-fire', 1500);
+    await waitForFocus((id) => id?.startsWith('details:play:'));
+    await press('ArrowRight', 2);
+    assert.equal(await focusedId(), 'details:sources:lumiodemo:signal-fire');
+    await press('Enter');
+    await page.waitForSelector('.sources__list', { timeout: 5000 });
+    await press('ArrowUp', 4);
+    assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.modal')), 'focus stays inside the dialog');
+    const reasons = await page.locator('.source__reason').allTextContents();
+    assert.ok(reasons.some((r) => /native streaming engine/.test(r)));
+    await press('Escape');
+    await waitForFocus((id) => id === 'details:sources:lumiodemo:signal-fire');
+  });
+
+  it('Advanced: installs a real addon over HTTP after validation and browses it', async () => {
+    await goto('/addons');
+    await waitForFocus((id) => id === 'addons:add');
+    await press('Enter');
+    await page.waitForSelector('.add-addon');
+    await page.keyboard.type(addonUrl, { delay: 5 });
+    await press('Enter');
+    await page.waitForSelector('text=Install addon', { timeout: 6000 });
+    for (let i = 0; i < 4 && !(await page.evaluate(() => document.activeElement?.textContent?.includes('Install addon'))); i++) await press('ArrowDown');
+    await press('Enter');
+    await page.waitForSelector('.addon-list >> text=LUMIO Test Addon', { timeout: 5000 });
+    await goto('/movies');
+    await page.click('text=Test Movies');
+    await page.waitForSelector('[data-nav-id="grid:lumiotest:m1"]', { timeout: 6000 });
+  });
+
+  it('Expert: diagnostics with scores and logs, and the 4K TV preview', async () => {
+    await goto('/settings/experience');
+    await page.click('[data-nav-id="level:expert"]');
+    await page.click('[data-nav-id="experience:enable"]');
+    await page.waitForSelector('[data-nav-id="settings:developer"]');
+    await goto('/play/movie/lumiodemo%3Asmall-hours', 3500);
+    await press('Escape');
+    await goto('/diagnostics');
+    assert.ok(await page.isVisible('text=Candidates and scores'));
+    assert.ok(await page.isVisible('text=Logs'));
+    await goto('/settings/developer');
+    await page.click('[data-nav-id="pref-tv:4k"]');
+    await wait(300);
+    const size = await page.evaluate(() => {
+      const s = document.querySelector('.stage--fixed');
+      return s ? [s.style.width, s.style.height] : null;
+    });
+    assert.deepEqual(size, ['3840px', '2160px']);
+    await page.click('[data-nav-id="pref-tv:responsive"]');
+  });
+
+  it('switching back to Standard keeps My List and the installed addon', async () => {
+    await goto('/settings/experience');
+    await page.click('[data-nav-id="level:standard"]');
+    await wait(300);
+    assert.equal(await page.locator('[data-nav-id="settings:sources"]').count(), 0);
+    const data = await page.evaluate(() => ({
+      list: JSON.parse(localStorage.getItem('lumio:library')).data.list.map((i) => i.id),
+      addons: JSON.parse(localStorage.getItem('lumio:addons')).data.installed.map((a) => a.manifest.id),
+    }));
+    assert.ok(data.list.includes('lumiodemo:signal-fire'));
+    assert.ok(data.addons.includes('dev.lumio.test-addon'));
+  });
+
+  it('Android TV Back contract: the page handles Back, except on the Home root', async () => {
+    await goto('/settings');
+    assert.equal(await page.evaluate(() => window.__lumioHandleBack()), true);
+    await page.evaluate(() => {
+      location.hash = '#/';
+    });
+    await wait(400);
+    for (let i = 0; i < 12 && (await page.evaluate(() => window.__lumioHandleBack())); i++) await wait(250);
+    assert.equal(await page.evaluate(() => window.__lumioHandleBack()), false, 'root: host may close the app');
+    assert.ok(await page.isVisible('.app'));
+  });
+
+  it('production build ships a Content-Security-Policy and nothing violated it', async () => {
+    const csp = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? '');
+    assert.match(csp, /script-src 'self'/);
+    assert.match(csp, /object-src 'none'/);
+    assert.deepEqual(await page.evaluate(() => window.__cspViolations), []);
+  });
+
+  it('logged no runtime errors', () => {
+    assert.deepEqual(consoleErrors, []);
+  });
+});

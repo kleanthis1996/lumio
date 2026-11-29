@@ -1,0 +1,143 @@
+package app.lumio.tv.bridge
+
+// NOT YET BUILT OR TESTED: written without an Android SDK. See android/README.md.
+
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import app.lumio.tv.DeviceProfile
+import app.lumio.tv.playback.LoadRequest
+import app.lumio.tv.playback.Media3Player
+import app.lumio.tv.playback.PlayerListener
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Native side of the LUMIO bridge, protocol v1. Mirror of src/playback/engines/nativeBridgeEngine.ts;
+ * change both together and bump [PROTOCOL_VERSION] on any incompatible change.
+ *
+ * JavaScript calls arrive on a WebView binder thread, so every player call is posted to the main
+ * thread. Arguments from the page are validated here as well: the page is our own code, but a
+ * bug there must not be able to crash the app or reach files.
+ */
+class LumioBridge(
+    private val web: WebView,
+    private val player: Media3Player,
+    private val profile: DeviceProfile,
+) : PlayerListener {
+
+    /** Set by MainActivity: true only while the top frame is the bundled app origin. */
+    @Volatile
+    var trusted: Boolean = false
+
+    private val main = Handler(Looper.getMainLooper())
+
+    private inline fun onMain(crossinline block: () -> Unit) {
+        if (!trusted) return
+        main.post { runCatching { block() } }
+    }
+
+    @JavascriptInterface
+    fun protocolVersion(): Int = if (trusted) PROTOCOL_VERSION else 0
+
+    @JavascriptInterface
+    fun getCapabilities(): String = if (trusted) player.capabilities().toString() else "{}"
+
+    @Volatile private var frames = 0L
+    @Volatile private var jankyFrames = 0L
+
+    /** Called by JankStats on the UI thread for every frame while the app is in the foreground. */
+    fun recordFrame(janky: Boolean) {
+        frames++
+        if (janky) jankyFrames++
+    }
+
+    /** Optional in protocol v1: frame statistics since start, pulled by Diagnostics. */
+    @JavascriptInterface
+    fun getFrameStats(): String = if (trusted) JSONObject().put("frames", frames).put("janky", jankyFrames).toString() else "{}"
+
+    /** Optional in protocol v1: device signals for the web layer's performance tier. */
+    @JavascriptInterface
+    fun getDeviceProfile(): String = if (trusted) profile.toJson().toString() else "{}"
+
+    @JavascriptInterface
+    fun load(requestId: String, payloadJson: String) {
+        val request = parseLoad(requestId, payloadJson)
+        if (request == null) {
+            emit(JSONObject().put("type", "loadError").put("requestId", requestId.take(64))
+                .put("kind", "unsupported-format").put("message", "Invalid load request"))
+            return
+        }
+        onMain { player.load(request) }
+    }
+
+    @JavascriptInterface fun play() = onMain { player.play() }
+    @JavascriptInterface fun pause() = onMain { player.pause() }
+    @JavascriptInterface fun seek(seconds: Double) = onMain { if (seconds.isFinite()) player.seek(seconds.coerceAtLeast(0.0)) }
+    @JavascriptInterface fun setVolume(volume: Double) = onMain { if (volume.isFinite()) player.setVolume(volume.coerceIn(0.0, 1.0).toFloat()) }
+    @JavascriptInterface fun setMuted(muted: Boolean) = onMain { player.setMuted(muted) }
+    @JavascriptInterface fun setAudioTrack(id: String) = onMain { player.selectAudioTrack(id.take(64)) }
+    @JavascriptInterface fun unload() = onMain { player.unload() }
+    @JavascriptInterface fun release() = onMain { player.unload() } // the Activity owns the real release
+
+    @JavascriptInterface
+    fun setSubtitleTrack(url: String, language: String) = onMain {
+        val safeUrl = url.takeIf { it.isEmpty() || isHttpUrl(it) } ?: return@onMain
+        player.setSubtitle(safeUrl.ifEmpty { null }, language.take(8))
+    }
+
+    /* ------------------------------------------------------------ events to the page */
+
+    override fun onLoaded(requestId: String, durationSec: Double) =
+        emit(JSONObject().put("type", "loaded").put("requestId", requestId).put("duration", durationSec))
+
+    override fun onLoadError(requestId: String, kind: String, message: String) =
+        emit(JSONObject().put("type", "loadError").put("requestId", requestId).put("kind", kind).put("message", message))
+
+    override fun onState(status: String, position: Double, duration: Double, buffered: Double, volume: Float, muted: Boolean) =
+        emit(JSONObject().put("type", "state").put("status", status).put("position", position)
+            .put("duration", duration).put("buffered", buffered).put("volume", volume.toDouble()).put("muted", muted))
+
+    override fun onError(kind: String, message: String, recoverable: Boolean) =
+        emit(JSONObject().put("type", "error").put("kind", kind).put("message", message).put("recoverable", recoverable))
+
+    override fun onAudioTracks(tracks: JSONArray) =
+        emit(JSONObject().put("type", "tracks").put("audio", tracks))
+
+    /** App-level events (not player events), e.g. {"type":"memory","level":"critical"}. */
+    fun emitAppEvent(event: JSONObject) {
+        val script = "window.__lumioNativeAppEvent && window.__lumioNativeAppEvent(${JSONObject.quote(event.toString())})"
+        main.post { if (trusted) web.evaluateJavascript(script, null) }
+    }
+
+    private fun emit(event: JSONObject) {
+        // JSONObject.quote produces a safe JS string literal; the page parses and validates it.
+        val script = "window.__lumioNativeEvent && window.__lumioNativeEvent(${JSONObject.quote(event.toString())})"
+        main.post { if (trusted) web.evaluateJavascript(script, null) }
+    }
+
+    companion object {
+        const val PROTOCOL_VERSION = 1
+
+        private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+
+        fun isHttpUrl(s: String): Boolean =
+            s.length <= 4096 && (s.startsWith("https://") || s.startsWith("http://"))
+
+        /** Validates the page's load payload. Torrents are refused: there is no torrent engine yet. */
+        fun parseLoad(requestId: String, payloadJson: String): LoadRequest? {
+            if (!ID.matches(requestId)) return null
+            val p = runCatching { JSONObject(payloadJson) }.getOrNull() ?: return null
+            val start = p.optDouble("startPosition", 0.0).takeIf { it.isFinite() && it >= 0 } ?: 0.0
+            return when (p.optString("kind")) {
+                "http", "hls" -> {
+                    val url = p.optString("url")
+                    if (!isHttpUrl(url)) null else LoadRequest(requestId, url, hls = p.optString("kind") == "hls", startPositionSec = start)
+                }
+                // "torrent" and every other kind: not declared in capabilities, so refused here too.
+                else -> null
+            }
+        }
+    }
+}

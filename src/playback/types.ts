@@ -1,0 +1,205 @@
+/**
+ * Playback architecture contracts. The UI talks to a PlaybackSession through the
+ * orchestrator; engines (mock, browser <video>, future Android Media3, future native
+ * torrent engine) implement PlaybackEngine and declare PlaybackCapabilities.
+ */
+
+export type SourceKind = 'http' | 'hls' | 'torrent' | 'youtube' | 'external' | 'usenet' | 'mock';
+
+export interface PlaybackSource {
+  kind: SourceKind;
+  url?: string;
+  infoHash?: string;
+  fileIdx?: number;
+  ytId?: string;
+}
+
+export type Container = 'mp4' | 'webm' | 'mkv' | 'avi' | 'ts' | 'm3u8' | 'mov' | null;
+export type VideoCodec = 'h264' | 'hevc' | 'av1' | 'vp9' | 'xvid' | null;
+export type HdrFormat = 'dv' | 'hdr10plus' | 'hdr10' | 'hdr' | 'hlg' | null;
+export type AudioFormat = 'atmos' | 'truehd' | 'dts-hd' | 'dts' | 'eac3' | 'ac3' | 'aac' | 'opus' | 'mp3' | null;
+
+/** What a candidate declares about itself — parsed only from data the addon actually sent. */
+export interface DeclaredQuality {
+  resolution: number | null;
+  hdr: HdrFormat;
+  codec: VideoCodec;
+  audio: AudioFormat;
+  container: Container;
+  sizeBytes: number | null;
+  is3d: boolean;
+  isCam: boolean;
+  /** Audio languages the addon declared (ISO 639-1: 'el', 'en', …, or 'multi'). Empty = not declared. */
+  languages: string[];
+}
+
+export interface StreamCandidate {
+  /** Stable identity used for duplicate detection and failure history. */
+  id: string;
+  addonId: string;
+  addonName: string;
+  addonOrder: number;
+  originalIndex: number;
+  source: PlaybackSource;
+  label: string;
+  detail: string;
+  quality: DeclaredQuality;
+  notWebReady: boolean;
+  bingeGroup?: string;
+  filename?: string;
+  videoHash?: string;
+  /** Subtitles the stream object itself carries (protocol: stream.subtitles). */
+  embeddedSubtitles: { id: string; url: string; lang: string }[];
+}
+
+export interface PlaybackCapabilities {
+  engineId: string;
+  displayName: string;
+  /** True when playback is simulated (no real media is decoded). */
+  simulated: boolean;
+  sourceKinds: SourceKind[];
+  containers: Exclude<Container, null>[];
+  /** Containers that may or may not play (e.g. MKV in Chromium). */
+  uncertainContainers: Exclude<Container, null>[];
+  videoCodecs: Exclude<VideoCodec, null>[];
+  hdr: boolean;
+  /** Engine cannot play streams the addon flags as notWebReady. */
+  requiresWebReady: boolean;
+  subtitles: boolean;
+}
+
+export type PlaybackErrorKind =
+  | 'no-streams'
+  | 'no-eligible-streams'
+  | 'network'
+  | 'source-unavailable'
+  | 'unsupported-format'
+  | 'decode'
+  | 'timeout'
+  | 'aborted'
+  | 'unknown';
+
+export class PlaybackError extends Error {
+  constructor(
+    readonly kind: PlaybackErrorKind,
+    message: string,
+    /** Whether trying a different candidate could help. */
+    readonly candidateSpecific: boolean = true,
+  ) {
+    super(message);
+    this.name = 'PlaybackError';
+  }
+}
+
+/** An audio track inside the current stream (only engines that can read tracks report these). */
+export interface AudioTrack {
+  id: string;
+  /** ISO 639-1/639-2 code when the stream declares it. */
+  language?: string;
+  label?: string;
+  channels?: number;
+  selected: boolean;
+}
+
+export interface EngineState {
+  status: 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'buffering' | 'ended' | 'error';
+  position: number;
+  duration: number;
+  buffered: number;
+  volume: number;
+  muted: boolean;
+  /** True while the active source is being simulated rather than decoded. */
+  simulated: boolean;
+  /** Audio tracks of the current stream; empty when the engine cannot read them. */
+  audioTracks: AudioTrack[];
+  error?: PlaybackError;
+}
+
+export interface LoadOptions {
+  startPosition?: number;
+  signal?: AbortSignal;
+}
+
+export interface PlaybackEngine {
+  readonly capabilities: PlaybackCapabilities;
+  /** Composite engines: capabilities of the delegate that would handle this source kind. */
+  capabilitiesFor?(kind: SourceKind): PlaybackCapabilities | undefined;
+  /** Resolves once the source is ready to play; rejects with a PlaybackError otherwise. */
+  load(source: PlaybackSource, options?: LoadOptions): Promise<void>;
+  play(): void;
+  pause(): void;
+  seek(seconds: number): void;
+  setVolume(volume: number): void;
+  setMuted(muted: boolean): void;
+  setSubtitleTrack(url: string | null, lang?: string): void;
+  /** Present only on engines that can switch audio tracks (native Media3). */
+  setAudioTrack?(id: string): void;
+  getState(): EngineState;
+  subscribe(listener: (state: EngineState) => void): () => void;
+  /** Mount the engine's rendering surface (if any) into the given element. */
+  attach(container: HTMLElement | null): void;
+  unload(): void;
+  destroy(): void;
+}
+
+export interface PlaybackAttempt {
+  candidateId: string;
+  label: string;
+  startedAt: number;
+  endedAt?: number;
+  outcome: 'pending' | 'success' | 'failed' | 'skipped';
+  error?: { kind: PlaybackErrorKind; message: string };
+}
+
+export interface PlaybackRequest {
+  type: string;
+  metaId: string;
+  videoId: string;
+  startPosition?: number;
+  previousBingeGroup?: string;
+  /** Force a specific candidate (Advanced Sources). */
+  forcedCandidateId?: string;
+}
+
+export type SessionPhase = 'idle' | 'resolving' | 'attempting' | 'active' | 'recovering' | 'failed' | 'cancelled';
+
+export interface PlaybackStats {
+  /** Time from Play to the first successful start, ms. */
+  startupMs?: number;
+  bufferingEvents: number;
+  bufferingMs: number;
+  /** Mid-playback failures that were recovered by switching source. */
+  recoveries: number;
+}
+
+export interface PlaybackSessionState {
+  phase: SessionPhase;
+  request?: PlaybackRequest;
+  candidates: RankedCandidate[];
+  attempts: PlaybackAttempt[];
+  current?: RankedCandidate;
+  error?: { kind: PlaybackErrorKind; message: string };
+  addonErrors: { addonName: string; message: string }[];
+  stats: PlaybackStats;
+}
+
+export type IneligibleCode = 'needs-native-torrent' | 'external' | 'youtube' | 'usenet' | 'unsupported-kind' | 'not-web-ready' | 'unsupported-container' | 'unsupported-codec';
+
+export interface IneligibleReason {
+  code: IneligibleCode;
+  /** Machine values for interpolation (container/codec name, engine name). */
+  value?: string;
+}
+
+export interface Eligibility {
+  eligible: boolean;
+  reasons: IneligibleReason[];
+  uncertain: boolean;
+}
+
+export interface RankedCandidate {
+  candidate: StreamCandidate;
+  score: number;
+  breakdown: Record<string, number>;
+  eligibility: Eligibility;
+}

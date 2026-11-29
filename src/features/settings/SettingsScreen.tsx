@@ -1,0 +1,616 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { Screen } from '../../app/AppShell';
+import { navigate, paths } from '../../app/router';
+import { LumioLogo } from '../../brand/LumioLogo';
+import { Button, Chip, Toggle } from '../../components/buttons/Button';
+import { Icon, type IconName } from '../../components/icons';
+import { Modal } from '../../components/overlays/Modal';
+import { PinPad } from '../../components/overlays/PinPad';
+import { LOCALES, setLocale, useT, type MessageKey } from '../../i18n';
+import { accountAdapter } from '../../integrations/stremio/account/account';
+import { httpClient } from '../../integrations/stremio/client/http';
+import type { AudioPref, SubtitlePref } from '../../playback/tracks';
+import { resourceCache } from '../../services/resource';
+import { addonActions, addonStore, selectDemoActive } from '../../stores/addons';
+import { storage } from '../../stores/createStore';
+import {
+  experienceStore,
+  levelAtLeast,
+  pinSupported,
+  removePin,
+  setLevel,
+  setPin,
+  type ExperienceLevel,
+} from '../../stores/experience';
+import { libraryActions, libraryStore } from '../../stores/library';
+import { clearPlaybackHistory, getPlayback } from '../../stores/playback';
+import { preferencesStore, resetPreferences, setPreference, type Resolution, type SubtitleSize, type TextSize, type TvPreview } from '../../stores/preferences';
+import { sessionActions } from '../../stores/session';
+import { perfActions, perfStore } from '../../stores/performance';
+import type { PerfMode } from '../../performance/budget';
+import { toast } from '../../stores/ui';
+import { formatBytes } from '../../utils/format';
+import { clearRecentSearches } from '../search/SearchScreen';
+
+interface SectionDef {
+  id: string;
+  label: MessageKey;
+  icon: IconName;
+  min: ExperienceLevel;
+}
+
+const SECTIONS: SectionDef[] = [
+  { id: 'language', label: 'settings.language.title', icon: 'discover', min: 'standard' },
+  { id: 'subtitles', label: 'settings.subtitles.title', icon: 'subtitles', min: 'standard' },
+  { id: 'display', label: 'settings.display.title', icon: 'sparkle', min: 'standard' },
+  { id: 'experience', label: 'settings.experience.title', icon: 'user', min: 'standard' },
+  { id: 'about', label: 'settings.about.title', icon: 'info', min: 'standard' },
+  { id: 'sources', label: 'settings.sources.title', icon: 'sources', min: 'advanced' },
+  { id: 'playback', label: 'settings.playback.title', icon: 'play', min: 'advanced' },
+  { id: 'addons', label: 'settings.addons.title', icon: 'addons', min: 'advanced' },
+  { id: 'account', label: 'settings.account.title', icon: 'link', min: 'advanced' },
+  { id: 'diagnostics', label: 'settings.diagnostics.title', icon: 'alert', min: 'advanced' },
+  { id: 'storage', label: 'settings.storage.title', icon: 'library', min: 'advanced' },
+  { id: 'security', label: 'settings.security.title', icon: 'settings', min: 'advanced' },
+  { id: 'developer', label: 'settings.developer.title', icon: 'remote', min: 'expert' },
+];
+
+function Group({ title, children, description }: { title: string; description?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="settings-group">
+      <h3 className="settings-group__title">{title}</h3>
+      {description ? <p className="settings-group__desc">{description}</p> : null}
+      <div className="settings-group__body">{children}</div>
+    </section>
+  );
+}
+
+function Choice<T extends string | number>({ rowId, label, value, options, onChange, description }: { rowId: string; label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; description?: string }) {
+  return (
+    <div className="setting-choice">
+      <span className="setting-choice__label">{label}</span>
+      {description ? <span className="setting-choice__desc">{description}</span> : null}
+      <div className="setting-choice__options" data-nav-row={rowId} data-nav-scroll="x">
+        {options.map((o) => (
+          <Chip key={String(o.value)} selected={o.value === value} navId={`${rowId}:${o.value}`} onClick={() => onChange(o.value)}>
+            {o.label}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Standard sections */
+
+function LanguageSection() {
+  const { t, locale } = useT();
+  const audio = preferencesStore.use((s) => s.audio.language);
+  const subs = preferencesStore.use((s) => s.subtitles.language);
+  return (
+    <>
+      <Group title={t('settings.language.app')} description={t('settings.language.appHint')}>
+        <Choice rowId="pref-applang" label={t('settings.language.app')} value={locale} options={LOCALES.map((l) => ({ value: l.code, label: l.nativeName }))} onChange={(v) => setLocale(v)} />
+      </Group>
+      <Group title={t('settings.language.audio')} description={t('settings.language.audioHint')}>
+        <Choice<AudioPref>
+          rowId="pref-audio"
+          label={t('settings.language.audio')}
+          value={audio}
+          options={[
+            { value: 'auto', label: t('settings.language.auto') },
+            { value: 'el', label: t('lang.greek') },
+            { value: 'en', label: t('lang.english') },
+          ]}
+          onChange={(v) => setPreference('audio', { language: v })}
+        />
+      </Group>
+      <Group title={t('settings.language.subtitles')} description={t('settings.language.subtitlesHint')}>
+        <Choice<SubtitlePref>
+          rowId="pref-subs"
+          label={t('settings.language.subtitles')}
+          value={subs}
+          options={[
+            { value: 'auto', label: t('settings.language.auto') },
+            { value: 'el', label: t('lang.greek') },
+            { value: 'en', label: t('lang.english') },
+            { value: 'off', label: t('settings.language.off') },
+          ]}
+          onChange={(v) => setPreference('subtitles', { language: v })}
+        />
+      </Group>
+    </>
+  );
+}
+
+function SubtitlesSection() {
+  const { t } = useT();
+  const s = preferencesStore.use((x) => x.subtitles);
+  return (
+    <Group title={t('settings.subtitles.appearance')}>
+      <Choice<SubtitleSize>
+        rowId="pref-subsize"
+        label={t('settings.subtitles.size')}
+        value={s.size}
+        options={[
+          { value: 'small', label: t('settings.size.small') },
+          { value: 'medium', label: t('settings.size.medium') },
+          { value: 'large', label: t('settings.size.large') },
+        ]}
+        onChange={(v) => setPreference('subtitles', { size: v })}
+      />
+      <Toggle checked={s.background} label={t('settings.subtitles.background')} onChange={(v) => setPreference('subtitles', { background: v })} />
+      <div className={`subtitle-preview subtitle-preview--${s.size} ${s.background ? 'has-bg' : ''}`}>
+        <span>{t('settings.subtitles.sample')}</span>
+      </div>
+    </Group>
+  );
+}
+
+function DisplaySection() {
+  const { t } = useT();
+  const a = preferencesStore.use((s) => s.appearance);
+  const mode = perfStore.use((s) => s.mode);
+  const detected = perfStore.use((s) => s.detected.tier);
+  const lowered = perfStore.use((s) => s.mode === 'auto' && s.runtimeCap !== null);
+  return (
+    <Group title={t('settings.display.title')}>
+      <Choice<TextSize>
+        rowId="pref-textsize"
+        label={t('settings.display.textSize')}
+        description={t('settings.display.textSizeHint')}
+        value={a.textSize}
+        options={[
+          { value: 'standard', label: t('settings.size.standard') },
+          { value: 'large', label: t('settings.size.large') },
+          { value: 'xlarge', label: t('settings.size.xlarge') },
+        ]}
+        onChange={(v) => setPreference('appearance', { textSize: v })}
+      />
+      <Choice<PerfMode>
+        rowId="pref-perf"
+        label={t('settings.display.performance')}
+        description={`${t('settings.display.performanceHint')} ${t('settings.display.performanceDetected', { tier: t(`perf.tier.${detected}`) })}${lowered ? ` ${t('settings.display.performanceLowered')}` : ''}`}
+        value={mode}
+        options={[
+          { value: 'auto', label: t('perf.mode.auto') },
+          { value: 'light', label: t('perf.mode.light') },
+          { value: 'rich', label: t('perf.mode.rich') },
+        ]}
+        onChange={(v) => perfActions.setMode(v)}
+      />
+      <Toggle checked={a.reduceMotion} label={t('settings.display.reduceMotion')} description={t('settings.display.reduceMotionHint')} onChange={(v) => setPreference('appearance', { reduceMotion: v })} />
+    </Group>
+  );
+}
+
+const LEVELS: { id: ExperienceLevel; icon: IconName }[] = [
+  { id: 'standard', icon: 'home' },
+  { id: 'advanced', icon: 'settings' },
+  { id: 'expert', icon: 'remote' },
+];
+
+function ExperienceSection() {
+  const { t } = useT();
+  const level = experienceStore.use((s) => s.level);
+  const hasPin = experienceStore.use((s) => s.pin !== null);
+  const [confirm, setConfirm] = useState<ExperienceLevel | null>(null);
+  const [askPin, setAskPin] = useState<ExperienceLevel | null>(null);
+  const [pinError, setPinError] = useState<string | undefined>();
+
+  const apply = async (target: ExperienceLevel, pin?: string) => {
+    const r = await setLevel(target, pin);
+    if (r.ok) {
+      setAskPin(null);
+      setConfirm(null);
+      setPinError(undefined);
+      toast(t('settings.experience.changed', { level: t(`experience.${target}.name` as MessageKey) }), 'success');
+    } else setPinError(r.reason === 'locked' ? t('pin.locked', { seconds: r.retryInSec ?? 60 }) : t('pin.wrong'));
+  };
+
+  const choose = (target: ExperienceLevel) => {
+    if (target === level) return;
+    if (levelAtLeast(target, 'advanced') && !levelAtLeast(level, target)) setConfirm(target);
+    else void apply(target);
+  };
+
+  return (
+    <>
+      <Group title={t('settings.experience.title')} description={t('settings.experience.description')}>
+        <div className="level-cards" data-nav-row="levels">
+          {LEVELS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              className={`level-card ${level === l.id ? 'is-selected' : ''}`}
+              aria-pressed={level === l.id}
+              onClick={() => choose(l.id)}
+              data-nav=""
+              data-nav-id={`level:${l.id}`}
+              data-nav-autofocus={level === l.id ? '' : undefined}
+            >
+              <Icon name={l.icon} size="2rem" />
+              <span className="level-card__name">
+                {t(`experience.${l.id}.name` as MessageKey)}
+                {level === l.id ? <Icon name="check" size="1em" /> : null}
+              </span>
+              <span className="level-card__text">{t(`experience.${l.id}.description` as MessageKey)}</span>
+            </button>
+          ))}
+        </div>
+        <p className="footnote">{t('settings.experience.safe')}</p>
+      </Group>
+      {confirm ? (
+        <Modal title={t('experience.confirm.title', { level: t(`experience.${confirm}.name` as MessageKey) })} onClose={() => setConfirm(null)}>
+          <p className="modal__text">{t(`experience.${confirm}.explain` as MessageKey)}</p>
+          <p className="modal__text">{t('experience.confirm.safe')}</p>
+          <div className="modal__actions" data-nav-row="experience-confirm">
+            <Button
+              variant="primary"
+              autoFocus
+              navId="experience:enable"
+              onClick={() => {
+                if (hasPin) {
+                  setAskPin(confirm);
+                  setConfirm(null);
+                } else void apply(confirm);
+              }}
+            >
+              {t('experience.confirm.enable')}
+            </Button>
+            <Button navId="experience:cancel" onClick={() => setConfirm(null)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
+      {askPin ? <PinPad title={t('pin.enterTitle')} message={t('pin.enterMessage')} error={pinError} onSubmit={(pin) => void apply(askPin, pin)} onClose={() => (setAskPin(null), setPinError(undefined))} /> : null}
+    </>
+  );
+}
+
+function AboutSection() {
+  const { t } = useT();
+  return (
+    <Group title={t('settings.about.title')}>
+      <div className="about">
+        <LumioLogo size="2.5rem" />
+        <p className="about__tagline">{t('brand.tagline')}</p>
+        <dl className="about__facts">
+          <dt>{t('settings.about.version')}</dt>
+          <dd>{__LUMIO_VERSION__}</dd>
+        </dl>
+        <p className="footnote">{t('settings.about.legal')}</p>
+        <Button icon="refresh" onClick={() => (sessionActions.resetOnboarding(), navigate(paths.onboarding()))}>
+          {t('settings.about.showWelcome')}
+        </Button>
+      </div>
+    </Group>
+  );
+}
+
+/* ---------------------------------------------------------------- Advanced sections */
+
+function SourcesSection() {
+  const { t } = useT();
+  const p = preferencesStore.use((s) => s.playback);
+  const demo = addonStore.use(selectDemoActive);
+  return (
+    <>
+      <Group title={t('settings.sources.smartPlay')} description={t('settings.sources.smartPlayHint')}>
+        <Choice<Resolution>
+          rowId="pref-maxres"
+          label={t('settings.sources.maxQuality')}
+          value={p.maxResolution}
+          options={[
+            { value: 2160, label: '4K' },
+            { value: 1080, label: '1080p' },
+            { value: 720, label: '720p' },
+            { value: 480, label: '480p' },
+          ]}
+          onChange={(v) => setPreference('playback', { maxResolution: v })}
+        />
+        <Choice<number> rowId="pref-attempts" label={t('settings.sources.attempts')} value={p.maxAttempts} options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))} onChange={(v) => setPreference('playback', { maxAttempts: v })} />
+        <Toggle checked={p.preferHdr} label={t('settings.sources.preferHdr')} description={t('settings.sources.preferHdrHint')} onChange={(v) => setPreference('playback', { preferHdr: v })} />
+        <Toggle checked={p.hideNotWebReady} label={t('settings.sources.skipNotWebReady')} description={t('settings.sources.skipNotWebReadyHint')} onChange={(v) => setPreference('playback', { hideNotWebReady: v })} />
+        <Toggle checked={p.manualSourceSelection} label={t('settings.sources.manual')} description={t('settings.sources.manualHint')} onChange={(v) => setPreference('playback', { manualSourceSelection: v })} />
+      </Group>
+      <Group title={t('settings.sources.languageTitle')} description={t('settings.sources.languageHint')}>
+        <Button icon="discover" onClick={() => navigate(paths.settings('language'), { replace: true })}>
+          {t('settings.language.title')}
+        </Button>
+      </Group>
+      <Group title={t('settings.sources.demoTitle')} description={t('settings.sources.demoHint')}>
+        <Toggle
+          checked={demo}
+          label={t('settings.sources.demo')}
+          onChange={(v) => {
+            try {
+              if (v) void addonActions.enableDemo().then(() => resourceCache.invalidate());
+              else addonActions.disableDemo();
+              resourceCache.invalidate();
+            } catch (e) {
+              toast(e instanceof Error ? e.message : String(e), 'error');
+            }
+          }}
+        />
+      </Group>
+    </>
+  );
+}
+
+function PlaybackSection() {
+  const { t } = useT();
+  const p = preferencesStore.use((s) => s.playback);
+  const caps = useMemo(() => getPlayback().engine.capabilities, []);
+  return (
+    <>
+      <Group title={t('settings.playback.behaviour')}>
+        <Toggle checked={p.autoplayNextEpisode} label={t('settings.playback.autoplay')} onChange={(v) => setPreference('playback', { autoplayNextEpisode: v })} />
+      </Group>
+      <Group title={t('settings.playback.decoding')} description={t('settings.playback.decodingHint')}>
+        <p className="setting-static">{t('settings.playback.decodingBrowser')}</p>
+      </Group>
+      <Group title={t('settings.playback.capabilities')} description={t('settings.playback.capabilitiesHint')}>
+        <ul className="caps">
+          <li>
+            <Icon name={caps.sourceKinds.includes('http') ? 'check' : 'close'} /> {t('settings.playback.capHttp', { formats: caps.containers.map((c) => c.toUpperCase()).join(', ') })}
+          </li>
+          <li>
+            <Icon name="check" /> {t('settings.playback.capDemo')}
+          </li>
+          <li>
+            <Icon name="close" /> {t('settings.playback.capTorrent')}
+          </li>
+          <li>
+            <Icon name={caps.hdr ? 'check' : 'close'} /> {t('settings.playback.capHdr')}
+          </li>
+          <li>
+            <Icon name="close" /> {t('settings.playback.capAudioTracks')}
+          </li>
+        </ul>
+      </Group>
+    </>
+  );
+}
+
+function AddonsLinkSection() {
+  const { t, tp } = useT();
+  const installed = addonStore.use((s) => s.installed);
+  return (
+    <Group title={t('settings.addons.title')} description={tp('settings.addons.count', installed.length)}>
+      <Button variant="primary" icon="addons" navId="settings:open-addons" onClick={() => navigate(paths.addons())}>
+        {t('addons.manage')}
+      </Button>
+    </Group>
+  );
+}
+
+function AccountSection() {
+  const { t } = useT();
+  const status = accountAdapter.status();
+  return (
+    <Group title={t('settings.account.title')}>
+      <div className="info-card">
+        <Icon name="info" size="1.75rem" />
+        <div>
+          <strong>{t('settings.account.unavailableTitle')}</strong>
+          <p>{status.state === 'unavailable' ? status.reason : ''}</p>
+          <p className="footnote">{t('settings.account.plan')}</p>
+        </div>
+      </div>
+    </Group>
+  );
+}
+
+function DiagnosticsLinkSection() {
+  const { t } = useT();
+  return (
+    <Group title={t('settings.diagnostics.title')} description={t('settings.diagnostics.hint')}>
+      <Button variant="primary" icon="alert" navId="settings:open-diagnostics" onClick={() => navigate(paths.diagnostics())}>
+        {t('settings.diagnostics.open')}
+      </Button>
+    </Group>
+  );
+}
+
+function StorageSection() {
+  const { t } = useT();
+  const [, bump] = useState(0);
+  const usage = storage.usage();
+  const total = usage.reduce((s, u) => s + u.bytes, 0);
+  const lib = libraryStore.use((s) => s);
+  const refresh = () => bump((n) => n + 1);
+  return (
+    <>
+      <Group title={t('settings.storage.device')} description={t('settings.storage.used', { size: formatBytes(total) })}>
+        <ul className="usage">
+          {usage.map((u) => (
+            <li key={u.key}>
+              <span>{u.key}</span>
+              <span>{formatBytes(u.bytes)}</span>
+            </li>
+          ))}
+        </ul>
+      </Group>
+      <Group title={t('settings.storage.clear')}>
+        <div className="settings-actions" data-nav-row="storage-actions">
+          <Button icon="refresh" onClick={() => (resourceCache.clear(), httpClient.clearCache(), toast(t('settings.storage.cacheCleared'), 'success'))}>
+            {t('settings.storage.clearCache')}
+          </Button>
+          <Button icon="search" onClick={() => (clearRecentSearches(), refresh(), toast(t('settings.storage.searchCleared'), 'success'))}>
+            {t('settings.storage.clearSearch')}
+          </Button>
+          <Button icon="sources" onClick={() => (clearPlaybackHistory(), refresh(), toast(t('settings.storage.historyCleared'), 'success'))}>
+            {t('settings.storage.clearHistory')}
+          </Button>
+        </div>
+        <div className="settings-actions" data-nav-row="storage-danger">
+          <Button variant="danger" icon="trash" disabled={lib.list.length === 0 && lib.continueWatching.length === 0} onClick={() => (libraryActions.clear(), refresh(), toast(t('settings.storage.libraryCleared')))}>
+            {t('settings.storage.clearLibrary')}
+          </Button>
+          <Button variant="danger" icon="trash" onClick={() => (resetPreferences(), refresh(), toast(t('settings.storage.settingsReset')))}>
+            {t('settings.storage.resetSettings')}
+          </Button>
+        </div>
+      </Group>
+    </>
+  );
+}
+
+function SecuritySection() {
+  const { t } = useT();
+  const hasPin = experienceStore.use((s) => s.pin !== null);
+  const [mode, setMode] = useState<'none' | 'set' | 'confirm' | 'remove'>('none');
+  const [first, setFirst] = useState('');
+  const [error, setError] = useState<string | undefined>();
+  const close = () => (setMode('none'), setFirst(''), setError(undefined));
+  if (!pinSupported()) {
+    return (
+      <Group title={t('settings.security.title')}>
+        <p className="setting-static">{t('settings.security.unsupported')}</p>
+      </Group>
+    );
+  }
+  return (
+    <Group title={t('settings.security.pin')} description={t('settings.security.pinHint')}>
+      <p className="setting-static">{hasPin ? t('settings.security.pinOn') : t('settings.security.pinOff')}</p>
+      <div className="settings-actions" data-nav-row="pin-actions">
+        <Button icon="settings" navId="pin:set" onClick={() => setMode('set')}>
+          {hasPin ? t('settings.security.changePin') : t('settings.security.setPin')}
+        </Button>
+        {hasPin ? (
+          <Button variant="danger" icon="trash" navId="pin:remove" onClick={() => setMode('remove')}>
+            {t('settings.security.removePin')}
+          </Button>
+        ) : null}
+      </div>
+      {mode === 'set' ? (
+        <PinPad
+          title={t('pin.newTitle')}
+          onSubmit={(pin) => {
+            setFirst(pin);
+            setMode('confirm');
+          }}
+          onClose={close}
+        />
+      ) : null}
+      {mode === 'confirm' ? (
+        <PinPad
+          title={t('pin.confirmTitle')}
+          error={error}
+          onSubmit={(pin) => {
+            if (pin !== first) return setError(t('pin.mismatch'));
+            void setPin(pin).then(() => {
+              close();
+              toast(t('pin.saved'), 'success');
+            });
+          }}
+          onClose={close}
+        />
+      ) : null}
+      {mode === 'remove' ? (
+        <PinPad
+          title={t('pin.enterTitle')}
+          error={error}
+          onSubmit={(pin) =>
+            void removePin(pin).then((ok) => {
+              if (ok) {
+                close();
+                toast(t('pin.removed'), 'success');
+              } else setError(t('pin.wrong'));
+            })
+          }
+          onClose={close}
+        />
+      ) : null}
+    </Group>
+  );
+}
+
+function DeveloperSection() {
+  const { t } = useT();
+  const a = preferencesStore.use((s) => s.appearance);
+  return (
+    <Group title={t('settings.developer.title')} description={t('settings.developer.hint')}>
+      <Choice<TvPreview>
+        rowId="pref-tv"
+        label={t('settings.developer.preview')}
+        value={a.tvPreview}
+        options={[
+          { value: 'responsive', label: t('settings.developer.fit') },
+          { value: '1080p', label: '1920 × 1080' },
+          { value: '4k', label: '3840 × 2160' },
+        ]}
+        onChange={(v) => setPreference('appearance', { tvPreview: v })}
+      />
+      <Toggle checked={a.showRemoteOverlay} label={t('settings.developer.remote')} description={t('settings.developer.remoteHint')} onChange={(v) => setPreference('appearance', { showRemoteOverlay: v })} />
+    </Group>
+  );
+}
+
+const RENDER: Record<string, () => ReactNode> = {
+  language: () => <LanguageSection />,
+  subtitles: () => <SubtitlesSection />,
+  display: () => <DisplaySection />,
+  experience: () => <ExperienceSection />,
+  about: () => <AboutSection />,
+  sources: () => <SourcesSection />,
+  playback: () => <PlaybackSection />,
+  addons: () => <AddonsLinkSection />,
+  account: () => <AccountSection />,
+  diagnostics: () => <DiagnosticsLinkSection />,
+  storage: () => <StorageSection />,
+  security: () => <SecuritySection />,
+  developer: () => <DeveloperSection />,
+};
+
+export function SettingsScreen({ section }: { section?: string }) {
+  const { t } = useT();
+  const level = experienceStore.use((s) => s.level);
+  const visible = SECTIONS.filter((s) => levelAtLeast(level, s.min));
+  const current = visible.some((s) => s.id === section) ? section! : 'language';
+  const groups: { title?: MessageKey; items: SectionDef[] }[] = [
+    { items: visible.filter((s) => s.min === 'standard') },
+    { title: 'settings.group.advanced', items: visible.filter((s) => s.min === 'advanced') },
+    { title: 'settings.group.expert', items: visible.filter((s) => s.min === 'expert') },
+  ];
+  return (
+    <Screen title={t('nav.settings')} className="screen--settings">
+      <div className="settings">
+        <div className="settings__nav" aria-label={t('settings.sections')}>
+          {groups
+            .filter((g) => g.items.length)
+            .map((g, gi) => (
+              <div key={gi} className="settings__nav-group">
+                {g.title ? <span className="settings__nav-heading">{t(g.title)}</span> : null}
+                <ul>
+                  {g.items.map((s) => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        className={`settings__nav-item ${s.id === current ? 'is-active' : ''}`}
+                        aria-current={s.id === current ? 'page' : undefined}
+                        onClick={() => navigate(paths.settings(s.id), { replace: true })}
+                        onFocus={() => s.id !== current && navigate(paths.settings(s.id), { replace: true })}
+                        data-nav=""
+                        data-nav-id={`settings:${s.id}`}
+                        data-nav-autofocus={s.id === current ? '' : undefined}
+                      >
+                        <Icon name={s.icon} />
+                        <span>{t(s.label)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+        </div>
+        <div className="settings__panel" key={current}>
+          <h2 className="settings__panel-title">{t(SECTIONS.find((s) => s.id === current)!.label)}</h2>
+          {RENDER[current]()}
+        </div>
+      </div>
+    </Screen>
+  );
+}

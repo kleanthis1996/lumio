@@ -1,0 +1,23 @@
+// Content-Security-Policy for packaged builds (dist/index.html, Vite production, Android assets).
+//
+// Addons are user-chosen and can live on any http(s) origin, so network sources stay broad;
+// what CSP buys us is that addon-provided strings can never become executable code: no inline
+// or remote scripts, no eval, no plugins, no frames, no form posts, no <base> hijacking.
+// Not applied to the Vite dev server (its HMR needs inline scripts) or the single-file preview.
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  // React sets style attributes (e.g. progress widths); stylesheets come from self + Google Fonts.
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  'img-src * data: blob:',
+  'media-src * blob:',
+  'connect-src *',
+  "object-src 'none'",
+  "frame-src 'none'",
+  "worker-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+export const cspMeta = () => `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`;

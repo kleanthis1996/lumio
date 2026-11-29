@@ -1,0 +1,72 @@
+# ---------------------------------------------------------------- dependencies
+# Without a trailing slash so a symlinked node_modules is ignored too.
+node_modules
+.npm/
+.pnpm-store/
+.yarn/
+
+# ---------------------------------------------------------------- build & generated output
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+.vite/
+.test-build/
+test/e2e/artifacts/
+test-results/
+playwright-report/
+*.log
+npm-debug.log*
+
+# ---------------------------------------------------------------- secrets & environment
+.env
+.env.*
+!.env.example
+*.secret
+secrets/
+credentials.json
+
+# ---------------------------------------------------------------- Android
+android/.gradle/
+android/build/
+android/**/build/
+android/local.properties
+android/.cxx/
+android/.externalNativeBuild/
+android/captures/
+# Copied from ../dist by the copyWebBundle Gradle task
+android/app/src/main/assets/web/
+*.apk
+*.aab
+*.ap_
+*.dex
+# Benchmark / Perfetto outputs
+android/**/connected_android_test_additional_output/
+*.perfetto-trace
+*.trace
+
+# ---------------------------------------------------------------- signing keys & certificates
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+*.pem
+*.key
+*.p12
+*.pfx
+google-services.json
+play-service-account*.json
+
+# ---------------------------------------------------------------- IDE & OS
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# ---------------------------------------------------------------- local tooling
+.claude/

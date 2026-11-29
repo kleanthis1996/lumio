@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LUMIO banner (320x180): midnight background with the luminous arc. Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#080D1B" android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:pathData="M110,118 A50,50 0 0 1 210,118"
+        android:strokeColor="#5B9CFF"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M128,118 A32,32 0 0 1 192,118"
+        android:strokeColor="#B9D7FF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path android:fillColor="#F5F7FC" android:pathData="M154,112a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z" />
+</vector>

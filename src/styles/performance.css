@@ -1,0 +1,41 @@
+/*
+ * Device-adaptive effects. <html data-effects> is set from the device's performance budget
+ * (src/stores/performance.ts): 'rich' keeps everything; 'standard' drops blur and looping
+ * decorations; 'minimal' (lower-powered devices) also drops large soft shadows and entrance
+ * animations and shortens transitions. Layout, focus visibility and features never change.
+ */
+
+/* standard + minimal: no backdrop blur, no endless decorative loops */
+[data-effects='standard'] .modal-backdrop,
+[data-effects='minimal'] .modal-backdrop {
+  backdrop-filter: none;
+  background: rgb(8 13 27 / 0.86);
+}
+[data-effects='standard'] .player__art img.is-moving,
+[data-effects='minimal'] .player__art img.is-moving,
+[data-effects='standard'] .lumio-mark.is-animated .lumio-mark__halo,
+[data-effects='minimal'] .lumio-mark.is-animated .lumio-mark__halo {
+  animation: none;
+}
+[data-effects='standard'] .skeleton::after,
+[data-effects='minimal'] .skeleton::after {
+  animation: none;
+  display: none;
+}
+
+/* minimal: cheaper shadows (focus ring stays fully visible), quick or no entrance motion */
+[data-effects='minimal'] {
+  --shadow-card: none;
+  --shadow-focus: 0 0 0 var(--focus-ring-width) var(--color-focus);
+  --shadow-modal: 0 0 0 1px var(--color-border);
+  --duration-base: 120ms;
+  --duration-slow: 160ms;
+}
+[data-effects='minimal'] .app__content,
+[data-effects='minimal'] .hero__art,
+[data-effects='minimal'] .details__backdrop img {
+  animation: none;
+}
+[data-effects='minimal'] .card__media {
+  transition: none;
+}

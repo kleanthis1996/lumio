@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webview_outdated_title">Χρειάζεται ενημέρωση του Android System WebView</string>
+    <string name="webview_outdated_body">Το LUMIO χρειάζεται Android System WebView έκδοσης %1$d ή νεότερης. Αυτή η τηλεόραση έχει την έκδοση %2$s. Ανοίξτε το Google Play, αναζητήστε «Android System WebView» και ενημερώστε το. Μετά ανοίξτε ξανά το LUMIO.</string>
+    <string name="webview_missing_body">Το LUMIO χρειάζεται το Android System WebView, που δεν βρέθηκε σε αυτή την τηλεόραση. Εγκαταστήστε το από το Google Play και ανοίξτε ξανά το LUMIO.</string>
+    <string name="action_close">Κλείσιμο</string>
+</resources>
