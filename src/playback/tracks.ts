@@ -10,13 +10,9 @@ import type { AudioRole, AudioTrack } from './types';
 export type AudioPref = 'auto' | 'el' | 'en';
 export type SubtitlePref = 'auto' | 'el' | 'en' | 'off';
 
-const ALIASES: Record<string, string> = { ell: 'el', gre: 'el', gr: 'el', eng: 'en', spa: 'es', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', ita: 'it', por: 'pt', rus: 'ru', tur: 'tr' };
-
 /** Normalise ISO 639-2 / common codes to ISO 639-1 ('ell' → 'el'). */
-export function toIso1(code: string | undefined): string {
-  const c = (code ?? '').toLowerCase().trim();
-  return ALIASES[c] ?? c;
-}
+export { toIso1 } from '../i18n/languages';
+import { toIso1 } from '../i18n/languages';
 
 /** Audio preference used for ranking; 'auto' means no language preference. */
 export function preferredAudioLanguage(pref: AudioPref): string | null {

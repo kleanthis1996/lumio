@@ -2285,3 +2285,64 @@
   max-width: 70rem;
   word-break: break-word;
 }
+
+/* ---------------------------------------------------------------- Subtitles & audio panel */
+/* Two short columns side by side: Audio | Subtitles. Languages only, big rows, a check on what is on. */
+.tracks-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-10);
+  align-items: start;
+}
+
+.tracks-panel__col {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.option--big {
+  min-height: 4.5rem;
+  font-size: var(--text-lg);
+}
+
+.option--more {
+  min-height: 4rem;
+  color: var(--color-text-muted);
+}
+
+.option--more:focus {
+  color: var(--color-bg);
+}
+
+.option-list--detail {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.link-button {
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-6);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.link-button:focus {
+  background: var(--color-text);
+  color: var(--color-bg);
+  text-decoration: none;
+}
+
+.tracks-panel__footer {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: var(--space-8);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+.tracks-panel__back {
+  margin-bottom: var(--space-8);
+}

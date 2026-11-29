@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { createStore, is } from '../stores/createStore';
 import { el } from './el';
 import { en, type MessageKey } from './en';
+import { languageName } from './languages';
 
 /**
  * LUMIO localisation.
@@ -164,5 +165,8 @@ export function languageLabel(code: string | undefined, tr: Pick<Translator, 't'
     ger: 'lang.german', deu: 'lang.german', de: 'lang.german', ita: 'lang.italian', it: 'lang.italian',
     por: 'lang.portuguese', pt: 'lang.portuguese', tur: 'lang.turkish', tr: 'lang.turkish',
   };
-  return names[c] ? tr.t(names[c]) : c ? c.toUpperCase() : tr.t('lang.unknown');
+  if (names[c]) return tr.t(names[c]);
+  // Every other language by its full name too ("Ιαπωνικά", not "JA"); the code only if unknown.
+  const full = languageName(c, (tr as Partial<Translator>).locale ?? (tr.t('lang.english') === 'English' ? 'en' : 'el'));
+  return full ?? (c ? c.toUpperCase() : tr.t('lang.unknown'));
 }

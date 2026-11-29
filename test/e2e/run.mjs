@@ -245,7 +245,8 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
   });
 
   it('audio: English first, a hand-picked language is kept, preference changes apply live without restarting', async () => {
-    const status = () => page.textContent('[data-testid="audio-status"]');
+    // The audio column shows languages; the one playing has the check.
+    const status = () => page.textContent('.tracks-panel__col:nth-of-type(1) .option.is-selected');
     await goto('/play/movie/lumiodemo%3Apaper-suns', 400);
     await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
     await page.waitForFunction(() => window.__lumioDebug.audio().includes('*'), null, { timeout: 5000 });
@@ -253,12 +254,12 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     // The best demo source has Greek, English commentary and English: the English *original* plays.
     assert.equal(await page.evaluate(() => window.__lumioDebug.audio()), 'el,en,en*', 'English main track, not the commentary');
     await openTracks();
-    assert.match(await status(), /Preferred: English · Playing: English/);
-    const audioOptions = await page.$$eval('.track-section:nth-of-type(1) .option', (els) => els.map((e) => e.textContent));
-    assert.ok(!audioOptions.some((x) => /Commentary/.test(x)), 'commentary hidden from the Standard list');
+    assert.match(await status(), /English/);
+    const audioOptions = await page.$$eval('.tracks-panel__col:nth-of-type(1) .option', (els) => els.map((e) => e.textContent));
+    assert.deepEqual(audioOptions, ['English', 'Greek'], 'one row per language, no commentary, no technical labels');
     // 3 + 8: pick Greek by hand — switches in place, position kept.
     const before = await debug('position');
-    await page.click('.track-section:nth-of-type(1) .option:has-text("Greek")');
+    await page.click('.tracks-panel__col:nth-of-type(1) .option:has-text("Greek")');
     await page.waitForFunction(() => /el\*/.test(window.__lumioDebug.audio()));
     assert.ok((await debug('position')) >= before, 'no restart, no position reset');
     assert.equal(await debug('phase'), 'active');
@@ -267,8 +268,9 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await goto('/play/movie/lumiodemo%3Apaper-suns', 400);
     await page.waitForFunction(() => /el\*/.test(window.__lumioDebug.audio()), null, { timeout: 8000 });
     await openTracks();
-    assert.match(await status(), /Playing: Greek.*your choice/);
+    assert.match(await status(), /Greek/);
     // 4: changing the preferred language while playing applies at once (and replaces the hand pick).
+    await page.click('[data-nav-id="player:subs-look"]');
     await page.click('[data-nav-id="live-audio:el"]');
     await page.click('[data-nav-id="live-audio:en"]');
     await page.waitForFunction(() => /en\*/.test(window.__lumioDebug.audio()), null, { timeout: 3000 });
@@ -282,7 +284,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await goto('/play/movie/lumiodemo%3Apaper-suns', 400);
     await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
     await openTracks();
-    await page.click('.track-section:nth-of-type(2) .option:has-text("English")');
+    await page.click('.tracks-panel__col:nth-of-type(2) .option:has-text("English")');
     const gap = async () =>
       page.evaluate(() => {
         const cue = document.querySelector('[data-testid="player-cue"]').getBoundingClientRect();
@@ -294,6 +296,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     const standard = await gap();
     assert.ok(standard.gap >= 0.06, `standard gap ${standard.gap.toFixed(3)} of the screen height`);
     await openTracks();
+    await page.click('[data-nav-id="player:subs-look"]');
     await page.click('[data-nav-id="live-subpos:higher"]');
     await page.click('[data-nav-id="live-subsize:small"]');
     await press('Escape');
@@ -306,6 +309,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.deepEqual([prefs.subtitles.position, prefs.subtitles.size], ['higher', 'small']);
     // Restore the defaults for the following tests.
     await openTracks();
+    await page.click('[data-nav-id="player:subs-look"]');
     await page.click('[data-nav-id="live-subpos:standard"]');
     await page.click('[data-nav-id="live-subsize:large"]');
     await press('Escape');

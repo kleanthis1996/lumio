@@ -13,6 +13,7 @@ import type { Cue } from '../../playback/subtitles/cues';
 import { assessTiming, findFittingSubtitle, loadCues, rankSubtitles, scaleCues } from '../../playback/subtitles/discovery';
 import { SubtitleOverlay } from './SubtitleOverlay';
 import type { MetaDetail, Subtitle, Video } from '../../integrations/stremio/types';
+import type { AudioTrack } from '../../playback/types';
 import { focusManager } from '../../navigation/focusManager';
 import { remoteKey } from '../../platform/platform';
 import { audioCodecName, audioLanguageOrder, audioRoleOf, unplayableMainTrack, chooseAudioTrack, isRegularAudio, playingTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
@@ -31,6 +32,17 @@ const SEEK_STEP = 10;
 const HIDE_AFTER_MS = 5000;
 const UP_NEXT_SECONDS = 20;
 const bingeGroups = new Map<string, string>();
+
+/** Rows shown before "Other languages". */
+const SHORT_LIST = 4;
+
+/** Greek and English first (the interface language first of the two), then the one in use. */
+function languageRank(c: { lang: string; playing: boolean }, locale: string): number {
+  const home = locale === 'el' ? ['el', 'en'] : ['en', 'el'];
+  const i = home.indexOf(c.lang);
+  if (i >= 0) return i;
+  return c.playing ? 2 : 3;
+}
 
 function useAutoHide(active: boolean) {
   const [visible, setVisible] = useState(true);
@@ -222,6 +234,15 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
     [subtitles, embeddedUrls, subPrefs.language, tr, t, current],
   );
 
+  /** One choice per subtitle language: Greek and English first, then the one showing, then A–Z. */
+  const subtitleLang = subtitle ? toIso1(subtitle.lang) : null;
+  const subtitleChoices = useMemo(() => {
+    const langs = [...new Set(subtitles.map((s) => toIso1(s.lang)).filter((l) => /^[a-z]{2,3}$/.test(l)))];
+    return langs
+      .map((lang) => ({ lang, label: languageLabel(lang, tr), playing: lang === subtitleLang }))
+      .sort((a, b) => languageRank(a, tr.locale) - languageRank(b, tr.locale) || a.label.localeCompare(b.label));
+  }, [subtitles, subtitleLang, tr]);
+
   // Automatic subtitle choice from the preference — at start, and again whenever the preference
   // changes (Settings or the player panel), never silently another language. A pick from the
   // list sets the preference too; that pick is kept as it is.
@@ -242,7 +263,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
   const triedSubs = useRef(new Set<string>());
   const [subSearching, setSubSearching] = useState(false);
   const discover = useCallback(
-    async (wanted: string, mode: 'auto' | 'retry') => {
+    async (wanted: string, mode: 'auto' | 'retry' | 'pick') => {
       const ranked = rankSubtitles(subtitles, wanted, { embeddedUrls, filename: current?.filename });
       if (!ranked.length) {
         toast(t('player.subtitlesUnavailable', { language: languageLabel(wanted, tr) }));
@@ -250,7 +271,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
       }
       setSubSearching(true);
       try {
-        const found = await findFittingSubtitle(ranked, playerStore.getState().engine.duration, { skip: triedSubs.current, limit: mode === 'auto' ? 5 : 4 });
+        const found = await findFittingSubtitle(ranked, playerStore.getState().engine.duration, { skip: mode === 'retry' ? triedSubs.current : undefined, limit: mode === 'retry' ? 4 : 5 });
         if (found) {
           triedSubs.current.add(found.sub.url);
           setSubtitle(found.sub);
@@ -265,6 +286,20 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
     },
     [subtitles, embeddedUrls, current, t, tr],
   );
+  /** A subtitle language picked in the panel: the best-fitting file of that language is found for you. */
+  const pickSubtitleLanguage = (lang: string) => {
+    setPanel('none');
+    setSubOffset(0);
+    if ((lang === 'el' || lang === 'en') && lang !== subPrefs.language) {
+      subPickedByHand.current = true;
+      setPreference('subtitles', { language: lang });
+    }
+    if (state.simulated) {
+      setSubtitle(pickSubtitle(subtitles, lang).subtitle);
+      return;
+    }
+    void discover(lang, 'pick');
+  };
   useEffect(() => {
     if (autoSubDone.current || session.phase !== 'active' || addonSubs.isLoading) return;
     if (subPrefs.language !== 'off' && !state.simulated && !durationKnown) return;
@@ -403,9 +438,46 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
     }
   }, [session.phase, session.current, tracks, preferredAudio, wantDescription, orchestrator, engine, t, tr]);
 
+  // The "Subtitles & audio" panel: languages, not files or tracks.
+  const [tracksView, setTracksView] = useState<'main' | 'settings'>('main');
+  const [moreAudio, setMoreAudio] = useState(false);
+  const [moreSubs, setMoreSubs] = useState(false);
+  const [allTracks, setAllTracks] = useState(false);
+  const [subFiles, setSubFiles] = useState(false);
+  useEffect(() => {
+    if (panel !== 'tracks') return;
+    setTracksView('main');
+    setMoreAudio(false);
+    setMoreSubs(false);
+    setAllTracks(false);
+    setSubFiles(false);
+  }, [panel]);
+
   // What is really playing (the engine's active track when it can tell), never just the label we set.
   const playingAudio = playingTrack(tracks);
   // Standard: only the film's real soundtracks; Advanced also lists commentary / extras, labelled.
+  /** One choice per audio language: Greek and English first, then the one playing, then A–Z. */
+  const audioChoices = useMemo(() => {
+    const groups = new Map<string, AudioTrack[]>();
+    tracks.forEach((a, i) => {
+      const key = a.language ? toIso1(a.language) : `#${i}`;
+      groups.set(key, [...(groups.get(key) ?? []), a]);
+    });
+    const choices = [...groups].map(([lang, list]) => {
+      const regular = list.filter((x) => isRegularAudio(x, wantDescription));
+      const playable = regular.filter((x) => x.supported !== false);
+      const best = playable.length ? chooseAudioTrack(playable, { preferred: lang, appLocale: tr.locale, wantDescription }).track! : list[0];
+      return {
+        lang,
+        track: best,
+        playing: !!playingAudio && list.includes(playingAudio),
+        unplayable: playable.length === 0 && regular.length > 0,
+        onlyExtras: regular.length === 0,
+        label: lang.startsWith('#') ? t('player.audioTrackN', { n: tracks.indexOf(list[0]) + 1 }) : languageLabel(lang, tr),
+      };
+    });
+    return choices.filter((c) => !c.onlyExtras || c.playing).sort((a, b) => languageRank(a, tr.locale) - languageRank(b, tr.locale) || a.label.localeCompare(b.label));
+  }, [tracks, playingAudio, wantDescription, tr, t]);
   const audioOptions = tracks.filter((x) => (x.supported !== false || advanced) && (advanced || isRegularAudio(x, wantDescription) || x === playingAudio));
 
   const playing = state.status === 'playing' || state.status === 'buffering';
@@ -681,128 +753,216 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
       ) : null}
 
       {panel === 'tracks' ? (
-        <Modal title={t('player.subtitlesAudio')} onClose={() => setPanel('none')}>
-          <section className="track-section">
-            <h3 className="track-section__title">{t('player.audio')}</h3>
-            {canSwitchAudio ? (
-              <p className="track-section__note" data-testid="audio-status">
-                {t('player.audioStatus', {
-                  preferred: preferredAudio ? languageLabel(preferredAudio, tr) : t('settings.language.original'),
-                  playing: playingAudio?.language ? languageLabel(playingAudio.language, tr) : t('player.audioTrackN', { n: tracks.indexOf(playingAudio!) + 1 }),
-                })}
-                {manualAudio ? ` ${t('player.audioChosenHere')}` : audioDecision.reason === 'original' && playingAudio === audioDecision.track ? ` ${t('player.audioOriginalNote')}` : ''}
-              </p>
-            ) : null}
-            {canSwitchAudio ? (
-              <div className="option-list">
-                {audioOptions.map((a) => {
-                  const role = audioRoleOf(a);
-                  const playingThis = a === playingAudio;
-                  return (
+        <Modal title={t('player.subtitlesAudio')} wide onClose={() => (tracksView === 'settings' ? setTracksView('main') : setPanel('none'))}>
+          {tracksView === 'main' ? (
+            <>
+              <div className="tracks-panel">
+                {/* Audio: one row per language, full names; the right soundtrack of that language is chosen for you. */}
+                <section className="track-section tracks-panel__col">
+                  <h3 className="track-section__title">{t('player.audio')}</h3>
+                  {advanced && canSwitchAudio ? (
+                    <p className="track-section__note" data-testid="audio-status">
+                      {t('player.audioStatus', {
+                        preferred: preferredAudio ? languageLabel(preferredAudio, tr) : t('settings.language.original'),
+                        playing: playingAudio?.language ? languageLabel(playingAudio.language, tr) : t('player.audioTrackN', { n: tracks.indexOf(playingAudio!) + 1 }),
+                      })}
+                      {manualAudio ? ` ${t('player.audioChosenHere')}` : audioDecision.reason === 'original' && playingAudio === audioDecision.track ? ` ${t('player.audioOriginalNote')}` : ''}
+                    </p>
+                  ) : null}
+                  {canSwitchAudio ? (
+                    <div className="option-list">
+                      {(moreAudio ? audioChoices : audioChoices.slice(0, SHORT_LIST)).map((c) => (
+                        <button
+                          key={c.lang}
+                          type="button"
+                          className={`option option--big ${c.playing ? 'is-selected' : ''}`}
+                          data-nav=""
+                          data-nav-id={`audio-lang:${c.lang}`}
+                          data-nav-autofocus={c.playing ? '' : undefined}
+                          disabled={c.unplayable}
+                          onClick={() => {
+                            engine.setAudioTrack(c.track.id);
+                            if (!c.lang.startsWith('#')) libraryActions.setAudioChoice(meta.id, c.lang);
+                            setPanel('none');
+                          }}
+                        >
+                          <span>
+                            {c.label}
+                            {c.unplayable ? <span className="option__hint"> · {t('player.audioNotOnDeviceShort')}</span> : null}
+                          </span>
+                          {c.playing ? <Icon name="check" /> : null}
+                        </button>
+                      ))}
+                      {!moreAudio && audioChoices.length > SHORT_LIST ? (
+                        <button type="button" className="option option--more" data-nav="" data-nav-id="audio-lang:more" onClick={() => setMoreAudio(true)}>
+                          <span>{t('player.moreLanguages', { count: audioChoices.length - SHORT_LIST })}</span>
+                          <Icon name="forward" />
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="track-section__note">
+                      {audioLangs.length ? t('player.audioDeclared', { languages: audioLangs.map((l) => languageLabel(l, tr)).join(', ') }) : t('player.audioUnknown')}
+                    </p>
+                  )}
+                  {advanced && canSwitchAudio ? (
+                    allTracks ? (
+                      <div className="option-list option-list--detail">
+                        <span className="track-section__label">{t('player.allAudioTracks')}</span>
+                        {audioOptions.map((a) => {
+                          const role = audioRoleOf(a);
+                          const playingThis = a === playingAudio;
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              className={`option ${playingThis ? 'is-selected' : ''}`}
+                              data-nav=""
+                              data-nav-id={`audio:${a.id}`}
+                              disabled={a.supported === false}
+                              onClick={() => {
+                                engine.setAudioTrack(a.id);
+                                const lang = a.language ? toIso1(a.language) : null;
+                                libraryActions.setAudioChoice(meta.id, lang && (role === 'commentary' || role === 'description') ? `${lang}:${role}` : lang);
+                                setPanel('none');
+                              }}
+                            >
+                              <span>
+                                {a.language ? languageLabel(a.language, tr) : t('player.audioTrackN', { n: tracks.indexOf(a) + 1 })}
+                                {role === 'commentary' ? <span className="option__hint"> · {t('player.audioCommentary')}</span> : role === 'description' ? <span className="option__hint"> · {t('player.audioDescription')}</span> : null}
+                                {a.label && role !== 'commentary' && role !== 'description' ? <span className="option__hint"> · {a.label}</span> : null}
+                                {a.supported === false ? <span className="option__hint"> · {t('player.audioNotOnDevice', { format: audioCodecName(a.codec) ?? t('player.audioThisFormat') })}</span> : null}
+                              </span>
+                              {playingThis ? <Icon name="check" /> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <button type="button" className="link-button" data-nav="" data-nav-id="audio:all" onClick={() => setAllTracks(true)}>
+                        {t('player.allAudioTracks')}
+                      </button>
+                    )
+                  ) : null}
+                </section>
+
+                {/* Subtitles: off, or a language — LUMIO finds the file that fits this video. */}
+                <section className="track-section tracks-panel__col">
+                  <h3 className="track-section__title">{t('player.subtitles')}</h3>
+                  <div className="option-list">
                     <button
-                      key={a.id}
                       type="button"
-                      className={`option ${playingThis ? 'is-selected' : ''}`}
+                      className={`option option--big ${!subtitle ? 'is-selected' : ''}`}
                       data-nav=""
-                      data-nav-id={`audio:${a.id}`}
-                      disabled={a.supported === false}
+                      data-nav-id="subs-lang:off"
+                      data-nav-autofocus={!canSwitchAudio && !subtitle ? '' : undefined}
                       onClick={() => {
-                        engine.setAudioTrack(a.id);
-                        // Remembered for this title only (with its kind, if it isn't the main soundtrack).
-                        const lang = a.language ? toIso1(a.language) : null;
-                        libraryActions.setAudioChoice(meta.id, lang && (role === 'commentary' || role === 'description') ? `${lang}:${role}` : lang);
+                        setSubtitle(null);
+                        if (subPrefs.language !== 'off') subPickedByHand.current = true;
+                        setPreference('subtitles', { language: 'off' });
                         setPanel('none');
                       }}
                     >
-                      <span>
-                        {a.language ? languageLabel(a.language, tr) : t('player.audioTrackN', { n: tracks.indexOf(a) + 1 })}
-                        {role === 'commentary' ? <span className="option__hint"> · {t('player.audioCommentary')}</span> : role === 'description' ? <span className="option__hint"> · {t('player.audioDescription')}</span> : null}
-                        {a.label && role !== 'commentary' && role !== 'description' ? <span className="option__hint"> · {a.label}</span> : null}
-                        {a.supported === false ? <span className="option__hint"> · {t('player.audioNotOnDevice', { format: audioCodecName(a.codec) ?? t('player.audioThisFormat') })}</span> : null}
-                      </span>
-                      {playingThis ? <Icon name="check" /> : null}
+                      <span>{t('player.subtitlesOff')}</span>
+                      {!subtitle ? <Icon name="check" /> : null}
                     </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="track-section__note">
-                {audioLangs.length ? t('player.audioDeclared', { languages: audioLangs.map((l) => languageLabel(l, tr)).join(', ') }) : t('player.audioUnknown')}
-              </p>
-            )}
-          </section>
-          <section className="track-section">
-            <h3 className="track-section__title">{t('player.subtitles')}</h3>
-            <div className="option-list">
-              <button
-                type="button"
-                className={`option ${!subtitle ? 'is-selected' : ''}`}
-                data-nav=""
-                data-nav-autofocus={!subtitle ? '' : undefined}
-                onClick={() => {
-                  setSubtitle(null);
-                  if (subPrefs.language !== 'off') subPickedByHand.current = true;
-                  setPreference('subtitles', { language: 'off' });
-                  setPanel('none');
-                }}
-              >
-                {t('player.subtitlesOff')} {!subtitle ? <Icon name="check" /> : null}
-              </button>
-              {addonSubs.isLoading ? <Spinner label={t('common.loading')} /> : null}
-              {!addonSubs.isLoading && subtitles.length === 0 ? <p className="option-list__empty">{t('player.noSubtitles')}</p> : null}
-              {subtitleOptions.map(({ sub: s, label, source }) => (
-                <button
-                  key={s.id + s.addonId + s.url}
-                  type="button"
-                  className={`option ${subtitle?.url === s.url ? 'is-selected' : ''}`}
-                  data-nav=""
-                  data-nav-autofocus={subtitle?.url === s.url ? '' : undefined}
-                  onClick={() => {
-                    setSubtitle(s);
-                    setSubOffset(0);
-                    const iso = toIso1(s.lang);
-                    if ((iso === 'el' || iso === 'en') && iso !== subPrefs.language) {
-                      subPickedByHand.current = true;
-                      setPreference('subtitles', { language: iso });
-                    }
-                    setPanel('none');
-                  }}
-                >
-                  <span>
-                    {label}
-                    <span className="option__hint"> · {source}</span>
-                  </span>
-                  {subtitle?.url === s.url ? <Icon name="check" /> : null}
-                </button>
-              ))}
-            </div>
-            {subtitle && !state.simulated ? (
-              <div className="track-section__actions">
-                {loadedCues?.corrected && loadedCues.url === subtitle.url ? <p className="track-section__note">{t('player.subtitlesTimingFixed')}</p> : null}
-                <Button
-                  icon="refresh"
-                  navId="player:subs-other"
-                  disabled={subSearching}
-                  onClick={() => {
-                    triedSubs.current.add(subtitle.url);
-                    setSubOffset(0);
-                    void discover(toIso1(subtitle.lang), 'retry');
-                  }}
-                >
-                  {subSearching ? t('player.subtitlesSearching') : t('player.subtitlesTryOther')}
-                </Button>
-                {advanced && overlayCues ? (
-                  <div className="track-section__offset" role="group" aria-label={t('player.subtitlesOffset')}>
-                    <span className="track-section__label">{t('player.subtitlesOffset')}</span>
-                    <Button navId="player:subs-earlier" onClick={() => setSubOffset((o) => Math.round((o - 0.5) * 10) / 10)}>{t('player.subtitlesEarlier')}</Button>
-                    <span className="track-section__value">{t('player.subtitlesOffsetValue', { seconds: (subOffset > 0 ? '+' : '') + subOffset.toFixed(1) })}</span>
-                    <Button navId="player:subs-later" onClick={() => setSubOffset((o) => Math.round((o + 0.5) * 10) / 10)}>{t('player.subtitlesLater')}</Button>
+                    {(moreSubs ? subtitleChoices : subtitleChoices.slice(0, SHORT_LIST - 1)).map((c) => (
+                      <button
+                        key={c.lang}
+                        type="button"
+                        className={`option option--big ${c.lang === subtitleLang ? 'is-selected' : ''}`}
+                        data-nav=""
+                        data-nav-id={`subs-lang:${c.lang}`}
+                        onClick={() => pickSubtitleLanguage(c.lang)}
+                      >
+                        <span>{c.label}</span>
+                        {c.lang === subtitleLang ? <Icon name="check" /> : null}
+                      </button>
+                    ))}
+                    {!moreSubs && subtitleChoices.length > SHORT_LIST - 1 ? (
+                      <button type="button" className="option option--more" data-nav="" data-nav-id="subs-lang:more" onClick={() => setMoreSubs(true)}>
+                        <span>{t('player.moreLanguages', { count: subtitleChoices.length - (SHORT_LIST - 1) })}</span>
+                        <Icon name="forward" />
+                      </button>
+                    ) : null}
+                    {addonSubs.isLoading ? <Spinner label={t('common.loading')} /> : null}
+                    {!addonSubs.isLoading && subtitles.length === 0 ? <p className="option-list__empty">{t('player.noSubtitles')}</p> : null}
                   </div>
-                ) : null}
+                  {subtitle && !state.simulated ? (
+                    <div className="track-section__actions">
+                      {loadedCues?.corrected && loadedCues.url === subtitle.url ? <p className="track-section__note">{t('player.subtitlesTimingFixed')}</p> : null}
+                      <Button
+                        icon="refresh"
+                        navId="player:subs-other"
+                        disabled={subSearching}
+                        onClick={() => {
+                          triedSubs.current.add(subtitle.url);
+                          setSubOffset(0);
+                          void discover(toIso1(subtitle.lang), 'retry');
+                        }}
+                      >
+                        {subSearching ? t('player.subtitlesSearching') : t('player.subtitlesTryOther')}
+                      </Button>
+                      {advanced && overlayCues ? (
+                        <div className="track-section__offset" role="group" aria-label={t('player.subtitlesOffset')}>
+                          <span className="track-section__label">{t('player.subtitlesOffset')}</span>
+                          <Button navId="player:subs-earlier" onClick={() => setSubOffset((o) => Math.round((o - 0.5) * 10) / 10)}>{t('player.subtitlesEarlier')}</Button>
+                          <span className="track-section__value">{t('player.subtitlesOffsetValue', { seconds: (subOffset > 0 ? '+' : '') + subOffset.toFixed(1) })}</span>
+                          <Button navId="player:subs-later" onClick={() => setSubOffset((o) => Math.round((o + 0.5) * 10) / 10)}>{t('player.subtitlesLater')}</Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {advanced && subtitleOptions.length ? (
+                    subFiles ? (
+                      <div className="option-list option-list--detail">
+                        <span className="track-section__label">{t('player.subtitleFiles')}</span>
+                        {subtitleOptions
+                          .filter(({ sub }) => !subtitleLang || toIso1(sub.lang) === subtitleLang)
+                          .map(({ sub: s, label, source }) => (
+                            <button
+                              key={s.id + s.addonId + s.url}
+                              type="button"
+                              className={`option ${subtitle?.url === s.url ? 'is-selected' : ''}`}
+                              data-nav=""
+                              onClick={() => {
+                                setSubtitle(s);
+                                setSubOffset(0);
+                                setPanel('none');
+                              }}
+                            >
+                              <span>
+                                {label}
+                                <span className="option__hint"> · {source}</span>
+                              </span>
+                              {subtitle?.url === s.url ? <Icon name="check" /> : null}
+                            </button>
+                          ))}
+                      </div>
+                    ) : (
+                      <button type="button" className="link-button" data-nav="" data-nav-id="subs:files" onClick={() => setSubFiles(true)}>
+                        {t('player.subtitleFiles')}
+                      </button>
+                    )
+                  ) : null}
+                </section>
               </div>
-            ) : null}
-          </section>
-          <PlaybackSettings styleApplied={styleApplied || state.simulated} />
+              <div className="tracks-panel__footer">
+                <Button icon="settings" navId="player:subs-look" onClick={() => setTracksView('settings')}>
+                  {t('player.settingsTitle')}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="tracks-panel__back">
+                <Button icon="back" navId="player:settings-back" autoFocus onClick={() => setTracksView('main')}>
+                  {t('common.back')}
+                </Button>
+              </div>
+              <PlaybackSettings styleApplied={styleApplied || state.simulated} />
+            </>
+          )}
         </Modal>
       ) : null}
 
