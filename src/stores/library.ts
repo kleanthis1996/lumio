@@ -75,7 +75,7 @@ export const libraryStore = createStore<LibraryState>(
           ? raw.continueWatching.filter((c): c is ContinueEntry => is.record(c) && is.string(c.metaId) && is.string(c.videoId) && is.string(c.name))
           : [];
         const audioChoice: Record<string, string> = {};
-        if (is.record(raw.audioChoice)) for (const [k, v] of Object.entries(raw.audioChoice)) if (is.string(v) && /^[a-z]{2,3}$/.test(v)) audioChoice[k] = v;
+        if (is.record(raw.audioChoice)) for (const [k, v] of Object.entries(raw.audioChoice)) if (is.string(v) && /^[a-z]{2,3}(:(commentary|description))?$/.test(v)) audioChoice[k] = v;
         return { list, progress, watched, continueWatching, audioChoice };
       },
     },
@@ -166,7 +166,7 @@ export const libraryActions = {
     libraryStore.setState((s) => {
       const next = { ...s.audioChoice };
       delete next[metaId];
-      if (language && /^[a-z]{2,3}$/.test(language)) next[metaId] = language;
+      if (language && /^[a-z]{2,3}(:(commentary|description))?$/.test(language)) next[metaId] = language;
       const keys = Object.keys(next);
       for (const k of keys.slice(0, Math.max(0, keys.length - MAX_AUDIO_CHOICES))) delete next[k];
       return { audioChoice: next };

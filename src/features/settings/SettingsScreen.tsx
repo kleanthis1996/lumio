@@ -88,6 +88,7 @@ function Choice<T extends string | number>({ rowId, label, value, options, onCha
 function LanguageSection() {
   const { t, locale } = useT();
   const audio = preferencesStore.use((s) => s.audio.language);
+  const audioDescription = preferencesStore.use((s) => s.audio.description);
   const subs = preferencesStore.use((s) => s.subtitles.language);
   return (
     <>
@@ -105,6 +106,12 @@ function LanguageSection() {
             { value: 'auto', label: t('settings.language.original') },
           ]}
           onChange={(v) => setPreference('audio', { language: v })}
+        />
+        <Toggle
+          checked={audioDescription}
+          label={t('settings.language.audioDescription')}
+          description={t('settings.language.audioDescriptionHint')}
+          onChange={(v) => setPreference('audio', { description: v })}
         />
       </Group>
       <Group title={t('settings.language.subtitles')} description={t('settings.language.subtitlesHint')}>

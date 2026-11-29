@@ -19,11 +19,10 @@ describe('audio language: English first', () => {
     assert.deepEqual([d.track?.id, d.reason, d.switchNeeded], ['a1', 'preferred', true]);
   });
 
-  it('2. no English track: a real alternative is chosen — app language, else the stream default — never a missing one', () => {
+  it('2. no English track: the stream\'s own main track (the original) is kept, never a missing language', () => {
     const frEl = [track('a0', 'fre', true), track('a1', 'gre')];
-    assert.deepEqual(chooseAudioTrack(frEl, { preferred: 'en', appLocale: 'el' }).track?.id, 'a1', 'Greek app → Greek');
-    const d = chooseAudioTrack(frEl, { preferred: 'en', appLocale: 'en' });
-    assert.deepEqual([d.track?.id, d.reason, d.switchNeeded], ['a0', 'stream-default', false], 'otherwise keep the stream default');
+    const d = chooseAudioTrack(frEl, { preferred: 'en', appLocale: 'el' });
+    assert.deepEqual([d.track?.id, d.reason, d.switchNeeded], ['a0', 'fallback', false]);
     const greekPreferred = chooseAudioTrack([track('a0', 'fre', true), track('a1', 'eng')], { preferred: 'el', appLocale: 'el' });
     assert.deepEqual([greekPreferred.track?.id, greekPreferred.reason], ['a1', 'fallback'], 'Greek preferred but missing → English');
   });

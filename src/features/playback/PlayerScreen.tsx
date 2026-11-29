@@ -8,10 +8,13 @@ import { useBackHandler } from '../../hooks/useNav';
 import { useActiveAddons, useMeta } from '../../hooks/useCatalog';
 import { languageLabel, useT } from '../../i18n';
 import { fetchSubtitles } from '../../integrations/stremio/subtitles/subtitles';
+import type { Cue } from '../../playback/subtitles/cues';
+import { assessTiming, findFittingSubtitle, loadCues, rankSubtitles, scaleCues } from '../../playback/subtitles/discovery';
+import { SubtitleOverlay } from './SubtitleOverlay';
 import type { MetaDetail, Subtitle, Video } from '../../integrations/stremio/types';
 import { focusManager } from '../../navigation/focusManager';
 import { remoteKey } from '../../platform/platform';
-import { audioLanguageOrder, chooseAudioTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
+import { audioLanguageOrder, audioRoleOf, chooseAudioTrack, isRegularAudio, playingTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
 import { useResource } from '../../services/resource';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { libraryActions, libraryStore } from '../../stores/library';
@@ -181,8 +184,9 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
   // Subtitles: addon subtitles + those embedded in the chosen stream.
   const current = session.current?.candidate;
   const addonSubs = useResource<Subtitle[]>(
-    session.phase === 'active' ? `subs:${meta.type}|${videoId}|${addons.map((a) => a.manifest.id).join(',')}` : null,
-    (signal) => fetchSubtitles(addons, meta.type, videoId, { videoHash: current?.videoHash, filename: current?.filename }, { signal }),
+    session.phase === 'active' ? `subs:${meta.type}|${videoId}|${current?.id ?? ''}|${addons.map((a) => a.manifest.id).join(',')}` : null,
+    // Hash, exact size and file name let subtitle addons return lines made for this very release.
+    (signal) => fetchSubtitles(addons, meta.type, videoId, { videoHash: current?.videoHash, videoSize: current?.videoSize ?? current?.quality.sizeBytes ?? undefined, filename: current?.filename }, { signal }),
   );
   const subtitles = useMemo<Subtitle[]>(() => {
     const embedded = (current?.embeddedSubtitles ?? []).map((s) => ({ ...s, addonId: current!.addonId, addonName: current!.addonName }));
@@ -216,24 +220,103 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
       else autoSubDone.current = false;
     }
   }, [subPrefs.language]);
+  // Smart choice, in the background once the video is playing: rank every subtitle in the wanted
+  // language (this stream's own first, then those named like this release), download a few,
+  // check their timing against the video and take the first that fits — corrected for the
+  // 23.976/25 fps mismatch when that is clear-cut. Nothing here waits for, pauses or reloads the video.
+  const durationKnown = state.duration > 0 || state.status === 'playing';
+  const triedSubs = useRef(new Set<string>());
+  const [subSearching, setSubSearching] = useState(false);
+  const discover = useCallback(
+    async (wanted: string, mode: 'auto' | 'retry') => {
+      const ranked = rankSubtitles(subtitles, wanted, { embeddedUrls, filename: current?.filename });
+      if (!ranked.length) {
+        toast(t('player.subtitlesUnavailable', { language: languageLabel(wanted, tr) }));
+        return;
+      }
+      setSubSearching(true);
+      try {
+        const found = await findFittingSubtitle(ranked, playerStore.getState().engine.duration, { skip: triedSubs.current, limit: mode === 'auto' ? 5 : 4 });
+        if (found) {
+          triedSubs.current.add(found.sub.url);
+          setSubtitle(found.sub);
+          setLoadedCues({ url: found.sub.url, cues: found.cues, corrected: found.timing.reason === 'fps-corrected' });
+          if (mode === 'retry') toast(t('player.subtitlesSwitched'));
+        } else {
+          toast(t(mode === 'retry' ? 'player.subtitlesNoOther' : 'player.subtitlesNoMatch', { language: languageLabel(wanted, tr) }));
+        }
+      } finally {
+        setSubSearching(false);
+      }
+    },
+    [subtitles, embeddedUrls, current, t, tr],
+  );
   useEffect(() => {
     if (autoSubDone.current || session.phase !== 'active' || addonSubs.isLoading) return;
+    if (subPrefs.language !== 'off' && !state.simulated && !durationKnown) return;
     autoSubDone.current = true;
     if (subPrefs.language === 'off') {
       setSubtitle(null);
       return;
     }
     const wanted = wantedSubtitleLanguage(subPrefs.language, tr.locale, current?.quality.languages ?? []);
-    const choice = pickSubtitle(subtitles, wanted);
-    if (choice.status === 'matched') setSubtitle(choice.subtitle);
-    else if (choice.status === 'off') setSubtitle(null);
-    else if (choice.status === 'unavailable') toast(t('player.subtitlesUnavailable', { language: languageLabel(choice.wanted ?? '', tr) }));
-  }, [session.phase, addonSubs.isLoading, subtitles, subPrefs.language, tr, t, current]);
+    if (state.simulated) {
+      // Demo: nothing to download; the simulated cue shows which subtitle would be used.
+      const choice = pickSubtitle(subtitles, wanted);
+      if (choice.status === 'matched') setSubtitle(choice.subtitle);
+      else if (choice.status === 'off') setSubtitle(null);
+      else if (choice.status === 'unavailable') toast(t('player.subtitlesUnavailable', { language: languageLabel(choice.wanted ?? '', tr) }));
+      return;
+    }
+    if (!wanted) {
+      setSubtitle(null);
+      return;
+    }
+    void discover(wanted, 'auto');
+  }, [session.phase, addonSubs.isLoading, subtitles, subPrefs.language, tr, t, current, state.simulated, durationKnown, discover]);
+  useEffect(() => {
+    triedSubs.current = new Set();
+    setSubOffset(0);
+  }, [current?.id]);
 
+  // A subtitle picked by hand (or the one found above): loaded into LUMIO's own renderer. Only if
+  // the file can't be read here does the engine's renderer get the address instead.
+  const [loadedCues, setLoadedCues] = useState<{ url: string; cues: Cue[]; corrected: boolean } | null>(null);
+  const [subOffset, setSubOffset] = useState(0);
+  const nativeSub = useRef<string | null>(null);
   useEffect(() => {
     if (state.simulated) return;
-    engine.setSubtitleTrack(subtitle?.url ?? null, subtitle?.lang);
-  }, [subtitle, engine, state.simulated]);
+    const setNative = (url: string | null, lang?: string) => {
+      if (nativeSub.current === url) return;
+      nativeSub.current = url;
+      engine.setSubtitleTrack(url, lang);
+    };
+    if (!subtitle) {
+      setLoadedCues(null);
+      setNative(null);
+      return;
+    }
+    if (loadedCues?.url === subtitle.url) {
+      setNative(null);
+      return;
+    }
+    let cancelled = false;
+    loadCues(subtitle.url)
+      .then((cues) => {
+        if (cancelled) return;
+        const timing = assessTiming(cues, playerStore.getState().engine.duration);
+        triedSubs.current.add(subtitle.url);
+        setLoadedCues({ url: subtitle.url, cues: timing.ok ? scaleCues(cues, timing.scale) : cues, corrected: timing.reason === 'fps-corrected' });
+        setNative(null);
+      })
+      .catch(() => {
+        if (!cancelled) setNative(subtitle.url, subtitle.lang);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subtitle, engine, state.simulated, loadedCues?.url]);
+  const overlayCues = subtitle && loadedCues?.url === subtitle.url ? loadedCues.cues : null;
 
   // Subtitle size, position and look: applied live through the engine's own renderer.
   const subtitleStyle = useMemo(() => ({ textFraction: SUBTITLE_TEXT[subPrefs.size], bottomFraction: SUBTITLE_BOTTOM[subPrefs.position], background: subPrefs.background }), [subPrefs.size, subPrefs.position, subPrefs.background]);
@@ -259,7 +342,11 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
     lastAudioPref.current = audioPref;
     if (libraryStore.getState().audioChoice[meta.id]) libraryActions.setAudioChoice(meta.id, null);
   }, [audioPref, meta.id]);
-  const audioDecision = useMemo(() => chooseAudioTrack(tracks, { preferred: preferredAudio, manual: manualAudio, appLocale: tr.locale }), [tracks, preferredAudio, manualAudio, tr.locale]);
+  const wantDescription = preferencesStore.use((s) => s.audio.description);
+  const audioDecision = useMemo(
+    () => chooseAudioTrack(tracks, { preferred: preferredAudio, manual: manualAudio, appLocale: tr.locale, wantDescription }),
+    [tracks, preferredAudio, manualAudio, tr.locale, wantDescription],
+  );
   const attempted = useRef<string | null>(null);
   const announced = useRef<string | null>(null);
   useEffect(() => {
@@ -271,7 +358,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
       attempted.current = key;
       engine.setAudioTrack(audioDecision.track.id);
     }
-    const missing = preferredAudio && audioDecision.reason !== 'preferred' && audioDecision.reason !== 'manual' && tracks.some((x) => x.language);
+    const missing = preferredAudio && audioDecision.reason !== 'preferred' && audioDecision.reason !== 'manual' && tracks.some((x) => x.language) && !tracks.some((x) => toIso1(x.language) === preferredAudio && isRegularAudio(x, wantDescription));
     const noteKey = `${sourceId}|${audioPref}`;
     if (missing && announced.current !== noteKey) {
       announced.current = noteKey;
@@ -279,7 +366,10 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
       toast(playingLang ? t('player.audioFallback', { language: languageLabel(preferredAudio!, tr), playing: languageLabel(playingLang, tr) }) : t('player.audioUnavailable', { language: languageLabel(preferredAudio!, tr) }));
     }
   }, [canSwitchAudio, audioDecision, audioPref, manualAudio, preferredAudio, tracks, engine, session.current, t, tr]);
-  const playingAudio = tracks.find((x) => x.selected);
+  // What is really playing (the engine's active track when it can tell), never just the label we set.
+  const playingAudio = playingTrack(tracks);
+  // Standard: only the film's real soundtracks; Advanced also lists commentary / extras, labelled.
+  const audioOptions = tracks.filter((x) => advanced || isRegularAudio(x, wantDescription) || x === playingAudio);
 
   const playing = state.status === 'playing' || state.status === 'buffering';
   const active = session.phase === 'active';
@@ -392,6 +482,18 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
         <div className="player__sim-banner" role="note">
           <Icon name="info" /> {t('player.simulated')}
         </div>
+      ) : null}
+
+      {!state.simulated && active && overlayCues ? (
+        <SubtitleOverlay
+          cues={overlayCues}
+          offset={subOffset}
+          position={state.position}
+          playing={state.status === 'playing'}
+          background={subPrefs.background}
+          bottomFraction={subtitleStyle.bottomFraction}
+          textFraction={subtitleStyle.textFraction}
+        />
       ) : null}
 
       {state.simulated && active && subtitle ? (
@@ -553,27 +655,33 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
             ) : null}
             {canSwitchAudio ? (
               <div className="option-list">
-                {tracks.map((a, i) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    className={`option ${a.selected ? 'is-selected' : ''}`}
-                    data-nav=""
-                    data-nav-id={`audio:${a.id}`}
-                    onClick={() => {
-                      engine.setAudioTrack(a.id);
-                      // Remembered for this title only; the preferred language stays as it is.
-                      libraryActions.setAudioChoice(meta.id, a.language ? toIso1(a.language) : null);
-                      setPanel('none');
-                    }}
-                  >
-                    <span>
-                      {a.language ? languageLabel(a.language, tr) : t('player.audioTrackN', { n: i + 1 })}
-                      {a.label ? <span className="option__hint"> · {a.label}</span> : null}
-                    </span>
-                    {a.selected ? <Icon name="check" /> : null}
-                  </button>
-                ))}
+                {audioOptions.map((a) => {
+                  const role = audioRoleOf(a);
+                  const playingThis = a === playingAudio;
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      className={`option ${playingThis ? 'is-selected' : ''}`}
+                      data-nav=""
+                      data-nav-id={`audio:${a.id}`}
+                      onClick={() => {
+                        engine.setAudioTrack(a.id);
+                        // Remembered for this title only (with its kind, if it isn't the main soundtrack).
+                        const lang = a.language ? toIso1(a.language) : null;
+                        libraryActions.setAudioChoice(meta.id, lang && (role === 'commentary' || role === 'description') ? `${lang}:${role}` : lang);
+                        setPanel('none');
+                      }}
+                    >
+                      <span>
+                        {a.language ? languageLabel(a.language, tr) : t('player.audioTrackN', { n: tracks.indexOf(a) + 1 })}
+                        {role === 'commentary' ? <span className="option__hint"> · {t('player.audioCommentary')}</span> : role === 'description' ? <span className="option__hint"> · {t('player.audioDescription')}</span> : null}
+                        {a.label && role !== 'commentary' && role !== 'description' ? <span className="option__hint"> · {a.label}</span> : null}
+                      </span>
+                      {playingThis ? <Icon name="check" /> : null}
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <p className="track-section__note">
@@ -609,6 +717,7 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
                   data-nav-autofocus={subtitle?.url === s.url ? '' : undefined}
                   onClick={() => {
                     setSubtitle(s);
+                    setSubOffset(0);
                     const iso = toIso1(s.lang);
                     if ((iso === 'el' || iso === 'en') && iso !== subPrefs.language) {
                       subPickedByHand.current = true;
@@ -625,6 +734,31 @@ function Player({ meta, requestedVideoId, forcedSource }: { meta: MetaDetail; re
                 </button>
               ))}
             </div>
+            {subtitle && !state.simulated ? (
+              <div className="track-section__actions">
+                {loadedCues?.corrected && loadedCues.url === subtitle.url ? <p className="track-section__note">{t('player.subtitlesTimingFixed')}</p> : null}
+                <Button
+                  icon="refresh"
+                  navId="player:subs-other"
+                  disabled={subSearching}
+                  onClick={() => {
+                    triedSubs.current.add(subtitle.url);
+                    setSubOffset(0);
+                    void discover(toIso1(subtitle.lang), 'retry');
+                  }}
+                >
+                  {subSearching ? t('player.subtitlesSearching') : t('player.subtitlesTryOther')}
+                </Button>
+                {advanced && overlayCues ? (
+                  <div className="track-section__offset" role="group" aria-label={t('player.subtitlesOffset')}>
+                    <span className="track-section__label">{t('player.subtitlesOffset')}</span>
+                    <Button navId="player:subs-earlier" onClick={() => setSubOffset((o) => Math.round((o - 0.5) * 10) / 10)}>{t('player.subtitlesEarlier')}</Button>
+                    <span className="track-section__value">{t('player.subtitlesOffsetValue', { seconds: (subOffset > 0 ? '+' : '') + subOffset.toFixed(1) })}</span>
+                    <Button navId="player:subs-later" onClick={() => setSubOffset((o) => Math.round((o + 0.5) * 10) / 10)}>{t('player.subtitlesLater')}</Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
           <PlaybackSettings styleApplied={styleApplied || state.simulated} />
         </Modal>

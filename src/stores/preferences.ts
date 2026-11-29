@@ -29,6 +29,8 @@ export interface Preferences {
   };
   audio: {
     language: AudioPref;
+    /** Accessibility: prefer audio-description tracks when a film has one. */
+    description: boolean;
   };
   appearance: {
     reduceMotion: boolean;
@@ -47,7 +49,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   playback: { maxResolution: 2160, preferHdr: true, autoplayNextEpisode: true, hideNotWebReady: true, maxAttempts: 3, manualSourceSelection: false },
   subtitles: { language: 'auto', size: 'large', background: true, position: 'standard' },
   // English first: the most widely available audio track; Greek or "Original" can be chosen.
-  audio: { language: 'en' },
+  audio: { language: 'en', description: false },
   appearance: { reduceMotion: false, textSize: 'standard', tvPreview: 'responsive', showRemoteOverlay: __DEV__, startupAnimation: 'full', startupSound: true, trailers: 'sound' },
 };
 

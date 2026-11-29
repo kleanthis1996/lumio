@@ -83,10 +83,23 @@ one title.
 `chooseAudioTrack` (`tracks.ts`, unit-tested) decides among the tracks the stream really has, in
 this order:
 
-1. the hand-picked language for this title;
+1. the hand-picked language for this title (with its kind, e.g. `en:commentary`, if the viewer chose that);
 2. the preferred language;
-3. English, then the app language;
-4. the stream's default track.
+3. English, then the stream's default track, then the app language.
+
+Within a language it takes the **main soundtrack**: commentary, audio description (unless
+Settings → Language → Audio description is on) and extras (karaoke, isolated score, bonus) are
+never chosen automatically. A track's kind comes from what the player reports (Media3 role flags,
+`AudioTrack.kind` in browsers) and from its label ("Director's Commentary", "English AD", "Σχόλια",
+…); main and default flags and channel count break ties. With only English commentary and an
+Italian original, Italian plays. The Standard track list hides those tracks; Advanced lists them,
+labelled "Commentary" / "Audio description".
+
+**Shown = playing.** "Playing:" comes from the track the engine reports as *active*: Media3 compares
+each selected track with `player.audioFormat` (re-checked every 500 ms), so a label can no longer say
+English while another track plays. On webOS, switching also goes through LG's media service
+(`luna://com.webos.media/selectTrack` with the element's `mediaId`), because the TV's pipeline does
+not always follow `audioTracks[i].enabled`; the list is reported again 1.2 s after a switch.
 
 It never selects a language the stream does not contain. The player re-runs the decision whenever
 the tracks, the preference or the hand pick change. That covers a new source after a recovery, and
@@ -99,7 +112,7 @@ Greek").
 | --- | --- | --- |
 | Media3 (Android TV) | Read and switched with `TrackSelectionOverride`, without a reload | `setPreferredAudioLanguages` (bridge `setAudioPreferences`), so the first frame already uses English when it exists |
 | HTML `<video>` | `HTMLMediaElement.audioTracks` where the browser has it (webOS/Tizen/Safari; not desktop Chrome) | Enables the first preferred track when tracks appear |
-| Simulated | `mock://…&audio=el,en` (demo streams: 4K Greek+English with Greek as default, 1080p English+Greek, 720p French+Greek) | — |
+| Simulated | `mock://…&audio=el,en:commentary,en` (`lang[:main|commentary|description]`; demo streams: 4K Greek + English commentary + English with Greek as default, 1080p English+Greek, 720p French+Greek) | — |
 
 Upgrading users: preferences v3 changes a stored `auto` (the old default, which nobody chose) to
 `en` once. Explicit Greek or English stays. Choosing "Original" afterwards is kept.
@@ -136,6 +149,25 @@ same controls are in the player.
 **Limitation (Android):** turning an *external* subtitle file on, off or to another file makes Media3
 rebuild the media item at the current position. There is a brief rebuffer, but the position is
 kept. Audio switches and style changes do not do this.
+
+## Subtitles: finding ones that fit (`playback/subtitles/`)
+
+- Requests to subtitle addons carry the stream's `videoHash`, exact `videoSize` and `filename`, so
+  providers can return files made for that release. They are fetched again per source.
+- Once the video is playing (never before), `rankSubtitles` orders every subtitle in the wanted
+  language from all installed addons: the stream's own first, then files named like this release,
+  then each provider's order. `findFittingSubtitle` downloads at most 5, one at a time (8 s
+  timeout, 2 MB cap, cached by URL), and `assessTiming` checks each against the video's duration:
+  fewer than 10 lines, starting after mid-film, running well past the end, or ending before 40 %
+  of it → rejected. Lines running past the end by the 23.976↔25 fps ratio are rescaled (that is the
+  only automatic correction, because it is the only one that is unambiguous). If none fits, a toast
+  says so and no subtitle is shown.
+- LUMIO draws subtitles itself (`SubtitleOverlay`, SRT/VTT parsed to plain text, markup removed)
+  from the engine position, advanced locally between reports. Switching or correcting subtitles
+  therefore never reloads the video; on Android the Media3 item is no longer rebuilt. Only if a file
+  can't be downloaded by the app (e.g. CORS) does it go to the engine's own renderer as before.
+- Player → Subtitles & audio → "Subtitles out of time? Try others" runs the search again, skipping
+  files already tried. Advanced adds Earlier / Later (0.5 s steps) for the current film.
 
 ## Player UI (`features/playback/PlayerScreen.tsx`)
 Play/pause, ±10 s, seek bar (D-pad Left/Right), volume and mute, subtitles menu, Advanced Sources, next episode with an "Up next" countdown, fullscreen, auto-hiding controls, loading/buffering/error states. TV conventions: with controls hidden, Left/Right seek directly and any other key reveals the controls; Space / media keys play-pause; Back exits.

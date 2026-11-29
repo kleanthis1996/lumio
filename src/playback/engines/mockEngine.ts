@@ -40,8 +40,13 @@ export class MockPlaybackEngine extends EngineEmitter implements PlaybackEngine 
     this.failAfterKind = (url.searchParams.get('failAfterKind') as PlaybackErrorKind | null) ?? 'network';
     this.bufferedOnce = false;
     // Simulated audio tracks: `audio=el,en` → tracks in that order, the first being the stream's default.
-    const audio = (url.searchParams.get('audio') ?? '').split(',').filter((l) => /^[a-z]{2,3}$/.test(l));
-    const audioTracks: AudioTrack[] = audio.map((language, i) => ({ id: `m${i}`, language, label: language.toUpperCase(), channels: 2, selected: i === 0 }));
+    // `audio=zh,en:commentary,en` → language[:role]; the first track is the stream's default.
+    const audio = (url.searchParams.get('audio') ?? '').split(',').filter((l) => /^[a-z]{2,3}(:(main|commentary|description))?$/.test(l));
+    const audioTracks: AudioTrack[] = audio.map((spec, i) => {
+      const [language, role] = spec.split(':') as [string, AudioTrack['role'] | undefined];
+      const label = role === 'commentary' ? `${language.toUpperCase()} Commentary` : role === 'description' ? `${language.toUpperCase()} Audio Description` : language.toUpperCase();
+      return { id: `m${i}`, language, label, channels: role ? 2 : 6, selected: i === 0, active: i === 0, role: role ?? 'main', isDefault: i === 0 || undefined };
+    });
     this.emit({ status: 'loading', position: 0, duration, buffered: 0, simulated: true, error: undefined, audioTracks });
 
     await new Promise<void>((resolve, reject) => {
@@ -123,7 +128,7 @@ export class MockPlaybackEngine extends EngineEmitter implements PlaybackEngine 
   /** Switching keeps the clock running: no restart, no position change. */
   setAudioTrack(id: string) {
     if (!this.state.audioTracks.some((t) => t.id === id)) return;
-    this.emit({ audioTracks: this.state.audioTracks.map((t) => ({ ...t, selected: t.id === id })) });
+    this.emit({ audioTracks: this.state.audioTracks.map((t) => ({ ...t, selected: t.id === id, active: t.id === id })) });
   }
 
   /** The player UI draws the simulated cue from the same style. */

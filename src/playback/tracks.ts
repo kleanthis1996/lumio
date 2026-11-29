@@ -1,5 +1,5 @@
 import type { Subtitle } from '../integrations/stremio/types';
-import type { AudioTrack } from './types';
+import type { AudioRole, AudioTrack } from './types';
 
 /**
  * Audio / subtitle language preferences, independent from the interface language.
@@ -60,35 +60,82 @@ export interface AudioDecision {
   switchNeeded: boolean;
 }
 
+const COMMENTARY = /\b(comment(ary|aire|ario)?s?|director'?s?|filmmakers?|cast|behind[- ]the[- ]scenes|making[- ]of|isolated (score|music)|music only)|σχόλι/i;
+const DESCRIPTION = /\b(audio ?description|described|descriptive|visually impaired|for the blind|\bAD\b|DVS)|ακουστική περιγραφή/i;
+const SUPPLEMENTARY = /\b(karaoke|sing[- ]?along|trivia|bonus|clean audio)/i;
+
+/**
+ * What a track is for: the declared role when the player reports one, refined by its label
+ * ("Director's Commentary", "English AD", …). Labels win over a vague declared role.
+ */
+export function audioRoleOf(t: Pick<AudioTrack, 'role' | 'label'>): AudioRole {
+  const label = t.label ?? '';
+  if (t.role === 'commentary' || COMMENTARY.test(label)) return 'commentary';
+  if (t.role === 'description' || DESCRIPTION.test(label)) return 'description';
+  if (t.role === 'supplementary' || SUPPLEMENTARY.test(label)) return 'supplementary';
+  return t.role === 'main' ? 'main' : 'unknown';
+}
+
+/** Tracks a viewer would normally choose between (no commentary / description / extras). */
+export function isRegularAudio(t: AudioTrack, wantDescription = false): boolean {
+  const role = audioRoleOf(t);
+  return role === 'main' || role === 'unknown' || (wantDescription && role === 'description');
+}
+
+/** The track really playing: what the engine reports as active, else what it has selected. */
+export function playingTrack(tracks: AudioTrack[]): AudioTrack | undefined {
+  return tracks.find((t) => t.active) ?? tracks.find((t) => t.selected);
+}
+
 /**
  * Which audio track should play, among the tracks the stream really has (never another one):
  *  1. the language the viewer picked by hand for this title (kept across sources and sessions);
- *  2. the preferred language (English by default);
- *  3. English, then the app language (sensible fallbacks for a Greek/English household);
- *  4. otherwise the stream's own default track (usually the original language).
- * `preferred = null` ("Original") skips 2-3 and keeps the stream's default.
+ *  2. the preferred language (English by default) — its *main* soundtrack;
+ *  3. English main audio, then the stream's own default main track (usually the original
+ *     language), then the app language, then any main track.
+ * Commentary, extras and audio description are never chosen automatically (description only
+ * when the viewer asked for it in Settings). Among several tracks in one language, the main /
+ * default one wins, then the one with more channels.
+ * `preferred = null` ("Original") keeps the stream's default main track.
  */
-export function chooseAudioTrack(tracks: AudioTrack[], opts: { preferred: string | null; manual?: string | null; appLocale: string }): AudioDecision {
+export function chooseAudioTrack(
+  tracks: AudioTrack[],
+  opts: { preferred: string | null; manual?: string | null; appLocale: string; wantDescription?: boolean },
+): AudioDecision {
   if (tracks.length === 0) return { track: null, reason: 'none', switchNeeded: false };
-  const current = tracks.find((t) => t.selected) ?? tracks[0];
-  const byLang = (lang: string | null | undefined) => (lang ? tracks.find((t) => toIso1(t.language) === lang) : undefined);
-  const decide = (track: AudioTrack, reason: AudioDecision['reason']): AudioDecision => ({ track, reason, switchNeeded: !track.selected });
-  const manual = byLang(opts.manual);
+  const current = playingTrack(tracks) ?? tracks[0];
+  const want = !!opts.wantDescription;
+  const regular = tracks.filter((t) => isRegularAudio(t, want));
+  const pool = regular.length ? regular : [];
+  const score = (t: AudioTrack) =>
+    (want && audioRoleOf(t) === 'description' ? 8 : 0) + (audioRoleOf(t) === 'main' ? 4 : 0) + (t.isDefault ? 2 : 0) + (t === current ? 1 : 0) + Math.min(8, t.channels ?? 2) / 100;
+  const best = (list: AudioTrack[]) => [...list].sort((a, b) => score(b) - score(a))[0];
+  const byLang = (lang: string | null | undefined, list = pool) => (lang ? best(list.filter((t) => toIso1(t.language) === lang)) : undefined);
+  const decide = (track: AudioTrack, reason: AudioDecision['reason']): AudioDecision => ({ track, reason, switchNeeded: current.id !== track.id });
+
+  // A language picked by hand ("en", or "en:commentary" when the viewer chose that on purpose).
+  const [manualLang, manualRole] = (opts.manual ?? '').split(':');
+  const manual = manualRole
+    ? tracks.find((t) => toIso1(t.language) === manualLang && audioRoleOf(t) === manualRole)
+    : byLang(manualLang || null, tracks.filter((t) => isRegularAudio(t, want)).length ? tracks.filter((t) => isRegularAudio(t, want)) : tracks);
   if (manual) return decide(manual, 'manual');
+  if (pool.length === 0) return { track: current, reason: 'stream-default', switchNeeded: false };
   if (opts.preferred) {
     const preferred = byLang(opts.preferred);
     if (preferred) return decide(preferred, 'preferred');
-    for (const lang of ['en', opts.appLocale]) {
-      const t = byLang(lang);
-      if (t) return decide(t, 'fallback');
-    }
+    const english = byLang('en');
+    if (english) return decide(english, 'fallback');
   }
-  return { track: current, reason: 'stream-default', switchNeeded: false };
+  const streamDefault = pool.find((t) => t.isDefault) ?? (isRegularAudio(current, want) ? current : undefined);
+  if (streamDefault) return decide(streamDefault, opts.preferred ? 'fallback' : 'stream-default');
+  const appLang = byLang(opts.appLocale);
+  if (appLang) return decide(appLang, 'fallback');
+  return decide(best(pool), 'fallback');
 }
 
 /** Languages in the order the native player should prefer them (Media3 preferred audio languages). */
 export function audioLanguageOrder(preferred: string | null, appLocale: string, manual?: string | null): string[] {
-  const order = [manual, preferred, ...(preferred ? ['en', appLocale] : [])].filter((x): x is string => !!x);
+  const order = [manual?.split(':')[0], preferred, ...(preferred ? ['en', appLocale] : [])].filter((x): x is string => !!x);
   return [...new Set(order)];
 }
 

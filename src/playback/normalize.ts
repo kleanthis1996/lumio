@@ -152,6 +152,7 @@ export function normalizeStream(raw: RawStream, addonId: string, addonName: stri
     bingeGroup: raw.behaviorHints?.bingeGroup,
     filename,
     videoHash: raw.behaviorHints?.videoHash,
+    videoSize: typeof raw.behaviorHints?.videoSize === 'number' && raw.behaviorHints.videoSize > 0 ? raw.behaviorHints.videoSize : undefined,
     embeddedSubtitles: (raw.subtitles ?? [])
       .filter((x) => typeof x.url === 'string' && /^https?:\/\//.test(x.url) && typeof x.lang === 'string')
       .slice(0, 30)

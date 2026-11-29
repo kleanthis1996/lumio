@@ -67,6 +67,8 @@ instead, LG's own review is needed.
 - Sign-in with Stremio (QR and e-mail). On Android these requests go through the native app;
   on webOS they are made directly, which works only if Stremio's servers allow them (CORS).
 - Playback of real debrid sources (MKV/HEVC), `audioTracks` support, and subtitle position.
+- Audio switching through `luna://com.webos.media/selectTrack`: that the language heard changes and
+  "Playing:" matches it. If it doesn't, the TV's pipeline ignores both routes for that file.
 - The intro film's sound.
 - The Trailer button opening YouTube.
 - Performance on the TV model, and the look on webOS versions older than webOS 22 (2022).

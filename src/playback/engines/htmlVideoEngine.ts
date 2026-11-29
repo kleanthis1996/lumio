@@ -1,14 +1,18 @@
-import { PlaybackError, type AudioTrack, type LoadOptions, type PlaybackCapabilities, type PlaybackEngine, type PlaybackSource, type SubtitleStyle } from '../types';
-import { toIso1 } from '../tracks';
-import { platform } from '../../platform/platform';
+import { PlaybackError, type AudioRole, type AudioTrack, type LoadOptions, type PlaybackCapabilities, type PlaybackEngine, type PlaybackSource, type SubtitleStyle } from '../types';
+import { isRegularAudio, toIso1 } from '../tracks';
+import { lunaCall, platform } from '../../platform/platform';
 
 /** HTMLMediaElement.audioTracks (Safari, webOS/Tizen browsers; not desktop Chrome). */
 interface MediaAudioTrack {
   id: string;
+  /** "main", "alternative", "commentary", "descriptions", "main-desc", "translation", "". */
+  kind?: string;
   language: string;
   label: string;
   enabled: boolean;
 }
+
+const KIND_ROLE: Record<string, AudioRole> = { main: 'main', translation: 'main', commentary: 'commentary', descriptions: 'description', 'main-desc': 'description', alternative: 'unknown' };
 interface MediaAudioTrackList extends EventTarget {
   readonly length: number;
   [index: number]: MediaAudioTrack;
@@ -183,21 +187,21 @@ export class HtmlVideoEngine extends EngineEmitter implements PlaybackEngine {
     const out: AudioTrack[] = [];
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
-      out.push({ id: t.id || `h${i}`, language: t.language || undefined, label: t.label || undefined, selected: t.enabled });
+      out.push({ id: t.id || `h${i}`, language: t.language || undefined, label: t.label || undefined, selected: t.enabled, role: KIND_ROLE[t.kind ?? ''] ?? 'unknown', isDefault: i === 0 || undefined });
     }
     return out;
   }
 
-  /** On a new source: enable the first track in the preferred order, if the stream has one. */
+  /** On a new source: enable the main track of the first preferred language the stream has (never commentary). */
   private applyAudioPreference() {
     const list = this.audioList();
     if (!list || list.length < 2) return;
+    const tracks = this.readAudioTracks();
     for (const lang of this.audioLanguages) {
-      for (let i = 0; i < list.length; i++) {
-        if (toIso1(list[i].language) === lang) {
-          if (!list[i].enabled) for (let j = 0; j < list.length; j++) list[j].enabled = j === i;
-          return;
-        }
+      const index = tracks.findIndex((t) => toIso1(t.language) === lang && isRegularAudio(t));
+      if (index >= 0) {
+        if (!tracks[index].selected) this.setAudioTrack(tracks[index].id);
+        return;
       }
     }
   }
@@ -210,7 +214,13 @@ export class HtmlVideoEngine extends EngineEmitter implements PlaybackEngine {
     const index = tracks.findIndex((t) => t.id === id);
     if (index < 0) return;
     for (let j = 0; j < list.length; j++) list[j].enabled = j === index;
+    // LG webOS: the TV's media pipeline does not always follow `enabled`; its media service does
+    // the real switch (documented webOS media API, using the element's mediaId).
+    const mediaId = (this.video as unknown as { mediaId?: string }).mediaId;
+    if (platform() === 'webos' && mediaId) void lunaCall('luna://com.webos.media/selectTrack', { mediaId, type: 'audio', index });
     this.emit({ audioTracks: this.readAudioTracks() });
+    // Report again once the pipeline has had time to switch, so the UI shows what it really did.
+    setTimeout(() => this.emit({ audioTracks: this.readAudioTracks() }), 1200);
   }
 
   setAudioPreferences(languages: string[]) {

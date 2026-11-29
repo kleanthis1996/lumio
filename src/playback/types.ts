@@ -48,6 +48,8 @@ export interface StreamCandidate {
   bingeGroup?: string;
   filename?: string;
   videoHash?: string;
+  /** Exact file size declared by the addon (behaviorHints.videoSize): with the hash, it lets subtitle addons match this exact release. */
+  videoSize?: number;
   /** Subtitles the stream object itself carries (protocol: stream.subtitles). */
   embeddedSubtitles: { id: string; url: string; lang: string }[];
 }
@@ -92,13 +94,26 @@ export class PlaybackError extends Error {
 }
 
 /** An audio track inside the current stream (only engines that can read tracks report these). */
+/** What an audio track is for. Only `main` (and `unknown`) tracks are chosen automatically. */
+export type AudioRole = 'main' | 'commentary' | 'description' | 'supplementary' | 'unknown';
+
 export interface AudioTrack {
   id: string;
   /** ISO 639-1/639-2 code when the stream declares it. */
   language?: string;
   label?: string;
   channels?: number;
+  /** The track the player has chosen. */
   selected: boolean;
+  /**
+   * The track the player is really playing, when the engine can tell (Media3: the format being
+   * rendered). Shown to the viewer in preference to `selected`.
+   */
+  active?: boolean;
+  /** Declared role (Media3 role flags, HTML `kind`); refined from the label by `audioRoleOf`. */
+  role?: AudioRole;
+  /** Marked as the stream's default track. */
+  isDefault?: boolean;
 }
 
 export interface EngineState {

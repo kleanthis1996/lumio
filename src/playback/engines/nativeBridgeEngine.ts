@@ -1,6 +1,7 @@
 import { createLogger } from '../../utils/logger';
 import {
   PlaybackError,
+  type AudioRole,
   type AudioTrack,
   type Container,
   type LoadOptions,
@@ -108,6 +109,8 @@ export function parseCapabilities(json: string): PlaybackCapabilities {
   };
 }
 
+const ROLES: AudioRole[] = ['main', 'commentary', 'description', 'supplementary', 'unknown'];
+
 function parseTracks(list: unknown[] | undefined): AudioTrack[] {
   if (!Array.isArray(list)) return [];
   return list
@@ -118,6 +121,9 @@ function parseTracks(list: unknown[] | undefined): AudioTrack[] {
       label: typeof t.label === 'string' ? t.label.slice(0, 80) : undefined,
       channels: typeof t.channels === 'number' ? t.channels : undefined,
       selected: t.selected === true,
+      active: typeof t.active === 'boolean' ? t.active : undefined,
+      role: ROLES.includes(t.role as AudioRole) ? (t.role as AudioRole) : undefined,
+      isDefault: t.isDefault === true || undefined,
     }))
     .filter((t) => t.id)
     .slice(0, 32);

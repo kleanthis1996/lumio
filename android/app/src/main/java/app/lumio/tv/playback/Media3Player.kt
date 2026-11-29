@@ -89,6 +89,7 @@ class Media3Player(
     private val ticker = object : Runnable {
         override fun run() {
             reportState()
+            checkActiveAudio()
             if (player?.isPlaying == true) main.postDelayed(this, 500)
         }
     }
@@ -105,6 +106,8 @@ class Media3Player(
                 it.setVideoSurfaceView(surface)
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
                     .setPreferredAudioLanguages(*audioLanguages.toTypedArray())
+                    // The film's own soundtrack, not commentary or audio description.
+                    .setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN)
                     .build()
                 player = it
             }
@@ -339,7 +342,21 @@ class Media3Player(
         subtitles.setCues(placeCues(cueGroup.cues))
     }
 
-    override fun onTracksChanged(tracks: Tracks) {
+    override fun onTracksChanged(tracks: Tracks) = reportAudioTracks(tracks)
+
+    /** Last audio format reported as playing; the ticker re-reports when it changes. */
+    private var lastActiveAudio: String? = null
+
+    /**
+     * Audio tracks for the web layer: language, label, channels, declared role and default flag,
+     * the *selected* track, and the *active* one — the format Media3 is really rendering
+     * (player.audioFormat). The UI shows "active", so it can never claim a language that isn't
+     * the one being heard.
+     */
+    private fun reportAudioTracks(tracks: Tracks) {
+        val p = player
+        val playingFormat = p?.audioFormat
+        lastActiveAudio = playingFormat?.let { "${it.id}|${it.language}|${it.sampleMimeType}" }
         val list = JSONArray()
         tracks.groups.forEachIndexed { g, group ->
             if (group.type != C.TRACK_TYPE_AUDIO) return@forEachIndexed
@@ -350,10 +367,31 @@ class Media3Player(
                 f.language?.let { o.put("language", it) }
                 f.label?.let { o.put("label", it) }
                 if (f.channelCount > 0) o.put("channels", f.channelCount)
+                o.put("role", roleOf(f.roleFlags))
+                if (f.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0) o.put("isDefault", true)
+                if (playingFormat != null) o.put("active", group.isTrackSelected(t) && sameFormat(f, playingFormat))
                 list.put(o)
             }
         }
         listener?.onAudioTracks(list)
+    }
+
+    private fun sameFormat(a: androidx.media3.common.Format, b: androidx.media3.common.Format): Boolean =
+        (a.id != null && a.id == b.id) || (a.language == b.language && a.sampleMimeType == b.sampleMimeType && a.channelCount == b.channelCount)
+
+    private fun roleOf(flags: Int): String = when {
+        flags and C.ROLE_FLAG_COMMENTARY != 0 -> "commentary"
+        flags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0 -> "description"
+        flags and (C.ROLE_FLAG_SUPPLEMENTARY or C.ROLE_FLAG_EMERGENCY or C.ROLE_FLAG_ENHANCED_DIALOG_INTELLIGIBILITY) != 0 -> "supplementary"
+        flags and C.ROLE_FLAG_MAIN != 0 -> "main"
+        else -> "unknown"
+    }
+
+    /** Called by the ticker: if the format being rendered changed, report the tracks again. */
+    private fun checkActiveAudio() {
+        val p = player ?: return
+        val now = p.audioFormat?.let { "${it.id}|${it.language}|${it.sampleMimeType}" }
+        if (now != lastActiveAudio) reportAudioTracks(p.currentTracks)
     }
 
     private fun reportState() {

@@ -337,3 +337,20 @@ html[data-native-video='true'] .stage-viewport,
 html[data-native-video='true'] .player {
   background: transparent !important;
 }
+
+/* LUMIO's own subtitle renderer (real subtitle text, up to a few lines). */
+.player__cue--text {
+  white-space: pre-line;
+  text-align: center;
+  max-width: 86vw;
+  width: max-content;
+  color: #fff;
+  pointer-events: none;
+}
+.player__cue--text:not(.has-bg) {
+  text-shadow: 0 0 0.12em #000, 0 0 0.12em #000, 0.06em 0.06em 0.12em #000;
+}
+
+.track-section__actions { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem; align-items: flex-start; }
+.track-section__offset { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.track-section__value { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }

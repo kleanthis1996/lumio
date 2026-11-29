@@ -229,8 +229,12 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
     await page.waitForFunction(() => window.__lumioDebug.audio().includes('*'), null, { timeout: 5000 });
     await page.waitForFunction(() => /en\*/.test(window.__lumioDebug.audio()), null, { timeout: 5000 });
+    // The best demo source has Greek, English commentary and English: the English *original* plays.
+    assert.equal(await page.evaluate(() => window.__lumioDebug.audio()), 'el,en,en*', 'English main track, not the commentary');
     await openTracks();
     assert.match(await status(), /Preferred: English · Playing: English/);
+    const audioOptions = await page.$$eval('.track-section:nth-of-type(1) .option', (els) => els.map((e) => e.textContent));
+    assert.ok(!audioOptions.some((x) => /Commentary/.test(x)), 'commentary hidden from the Standard list');
     // 3 + 8: pick Greek by hand — switches in place, position kept.
     const before = await debug('position');
     await page.click('.track-section:nth-of-type(1) .option:has-text("Greek")');
