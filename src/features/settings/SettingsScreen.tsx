@@ -615,7 +615,7 @@ export function SettingsScreen({ section }: { section?: string }) {
   return (
     <Screen title={t('nav.settings')} className="screen--settings">
       <div className="settings">
-        <div className="settings__nav" aria-label={t('settings.sections')} data-nav-zone="settings-nav" data-nav-trap-y="">
+        <div className="settings__nav" aria-label={t('settings.sections')} data-nav-zone="settings-nav" data-nav-trap-y="" data-nav-scroll="y">
           {groups
             .filter((g) => g.items.length)
             .map((g, gi) => (
@@ -643,7 +643,7 @@ export function SettingsScreen({ section }: { section?: string }) {
               </div>
             ))}
         </div>
-        <div className="settings__panel" key={current} data-nav-zone="settings-panel" data-nav-trap-y="">
+        <div className="settings__panel" key={current} data-nav-zone="settings-panel" data-nav-trap-y="" data-nav-scroll="y">
           <h2 className="settings__panel-title">{t(SECTIONS.find((s) => s.id === current)!.label)}</h2>
           {RENDER[current]()}
         </div>

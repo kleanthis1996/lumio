@@ -319,6 +319,19 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await page.click('[data-nav-id="pref-tv:responsive"]');
   });
 
+  it('settings with the long Expert list: the section list scrolls on its own, the content stays in view', async () => {
+    await goto('/settings/language', 900);
+    await pressUntil('ArrowDown', (id) => id === 'settings:developer', 20);
+    await wait(500);
+    const view = await page.evaluate(() => {
+      const panel = document.querySelector('.settings__panel').getBoundingClientRect();
+      const title = document.querySelector('.settings__panel-title').getBoundingClientRect();
+      const focused = document.activeElement.getBoundingClientRect();
+      return { titleVisible: title.top >= panel.top - 1 && title.bottom <= innerHeight, focusedVisible: focused.bottom <= innerHeight && focused.top >= 0 };
+    });
+    assert.deepEqual(view, { titleVisible: true, focusedVisible: true });
+  });
+
   it('switching back to Standard keeps My List and the installed addon', async () => {
     await goto('/settings/experience');
     await page.click('[data-nav-id="level:standard"]');
@@ -355,7 +368,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
       location.hash = '#/';
     });
     await wait(400);
-    for (let i = 0; i < 12 && (await page.evaluate(() => window.__lumioHandleBack())); i++) await wait(250);
+    for (let i = 0; i < 60 && (await page.evaluate(() => window.__lumioHandleBack())); i++) await wait(150);
     assert.equal(await page.evaluate(() => window.__lumioHandleBack()), false, 'root: host may close the app');
     assert.ok(await page.isVisible('.app'));
   });

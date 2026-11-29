@@ -934,8 +934,34 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  position: sticky;
-  top: 0;
+}
+
+/*
+ * Settings fill the screen below the title; the section list and the section content scroll
+ * independently, so a long list (Advanced / Expert) never pushes the content out of view.
+ */
+.screen--settings {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: var(--safe-y);
+}
+.screen--settings .settings {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.screen--settings .settings__nav,
+.screen--settings .settings__panel {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  /* room for the focus ring and focus scale inside the scroll areas */
+  padding: var(--space-2) var(--space-3) var(--space-12);
+}
+.screen--settings .settings__nav::-webkit-scrollbar,
+.screen--settings .settings__panel::-webkit-scrollbar {
+  display: none;
 }
 
 .settings__nav-item {
