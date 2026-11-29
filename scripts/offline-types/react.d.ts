@@ -28,3 +28,11 @@ export function useSyncExternalStore<T>(subscribe: (onChange: () => void) => () 
 export function StrictMode(props: { children?: ReactNode }): ReactElement;
 export function lazy<T>(factory: () => Promise<{ default: T }>): T;
 export function Suspense(props: { fallback?: ReactNode; children?: ReactNode }): ReactElement;
+export class Component<P = object, S = object> {
+  constructor(props: P);
+  readonly props: Readonly<P>;
+  state: Readonly<S>;
+  setState(state: Partial<S>): void;
+  render(): ReactNode;
+  componentDidCatch?(error: Error, info: unknown): void;
+}

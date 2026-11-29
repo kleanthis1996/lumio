@@ -715,6 +715,9 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
       document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
     });
     await p.goto(`file://${join(root, 'dist-webos/index.html')}`);
+    // On LG the intro is the film as an animated image (+ its sound), not the TV's video player.
+    assert.equal(await (await p.waitForSelector('[data-testid="startup-intro"]', { timeout: 4000 })).getAttribute('data-kind'), 'image');
+    await p.waitForSelector('img.startup-intro__video', { timeout: 4000 });
     await introGone(p);
     await p.waitForSelector('.language-choices', { timeout: 6000 });
     await p.keyboard.press('Enter');

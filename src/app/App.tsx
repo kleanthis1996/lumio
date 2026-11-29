@@ -124,6 +124,12 @@ export function App() {
   const [intro, setIntro] = useState<IntroMode | null>(initialIntro);
   const [introSound] = useState(() => preferencesStore.getState().appearance.startupSound);
   const lite = perfStore.use((s) => s.tier === 'low');
+  // Whatever happens inside the intro, the app is never held behind it for long.
+  useEffect(() => {
+    if (!intro) return;
+    const id = setTimeout(() => setIntro(null), 15_000);
+    return () => clearTimeout(id);
+  }, [intro]);
   const { locale } = useT();
   const chosenLanguage = i18nStore.use((s) => s.chosen);
   const route = routerStore.use((s) => s.route);

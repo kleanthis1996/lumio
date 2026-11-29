@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BRAND_COLORS as C, BRAND_IMAGES, CENTERLINE_PATH, FLARE } from './geometry';
 import { playStartupSound } from './startupSound';
+import { platform } from '../platform/platform';
 
 export type IntroMode = 'full' | 'short';
 
@@ -26,7 +27,8 @@ export const INTRO_VIDEO_URL = './media/lumio-intro.mp4';
 export const INTRO_VIDEO_SHORT_START_S = 2.9;
 const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 /** If the film has not started by then (missing file, no decoder), the drawn intro is used instead. */
-const VIDEO_START_TIMEOUT_MS = 1500;
+/** Android TV / browsers: if the film has not started by then, the drawn intro is used. */
+const VIDEO_START_TIMEOUT_MS = 2500;
 
 /**
  * The LUMIO intro. Plays the approved intro film over the loading app; if it cannot play, falls
@@ -37,7 +39,89 @@ const VIDEO_START_TIMEOUT_MS = 1500;
  */
 export function StartupIntro(props: { mode: IntroMode; sound: boolean; lite: boolean; onDone: () => void }) {
   const [fallback, setFallback] = useState(false);
-  return fallback ? <SvgIntro {...props} /> : <VideoIntro {...props} onFail={() => setFallback(true)} />;
+  if (fallback) return <SvgIntro {...props} />;
+  // LG webOS: the TV's video pipeline is not used at start-up at all (it showed black and never
+  // reported the end). The same film plays as an animated image with its sound track.
+  if (platform() === 'webos') return <ImageIntro {...props} onFail={() => setFallback(true)} />;
+  return <VideoIntro {...props} onFail={() => setFallback(true)} />;
+}
+
+/** The intro film as an animated image (no video decoder) plus its sound as a separate track. */
+export const INTRO_IMAGE = {
+  full: { image: './media/lumio-intro.webp', audio: './media/lumio-intro.m4a', seconds: 5.17 },
+  short: { image: './media/lumio-intro-short.webp', audio: './media/lumio-intro-short.m4a', seconds: 2.27 },
+} as const;
+
+function ImageIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: boolean; onDone: () => void; onFail: () => void }) {
+  const cover = useRef<HTMLDivElement | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
+  const [shown, setShown] = useState(false);
+  const clip = INTRO_IMAGE[mode];
+
+  useEffect(() => {
+    let finished = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const stopAudio = () => {
+      const a = audio.current;
+      if (a) {
+        a.pause();
+        a.removeAttribute('src');
+        a.load();
+      }
+    };
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      timers.forEach(clearTimeout);
+      window.removeEventListener('keydown', skip, true);
+      stopAudio();
+      doneRef.current();
+    };
+    const skip = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      finish();
+    };
+    window.addEventListener('keydown', skip, true);
+    // The image has loaded: start the clock, the sound and the fade-out at the end.
+    const start = () => {
+      if (finished) return;
+      setShown(true);
+      if (sound && audio.current) void audio.current.play().catch(() => undefined);
+      timers.push(setTimeout(() => cover.current && (cover.current.style.opacity = '1'), Math.max(0, clip.seconds - 0.5) * 1000));
+      timers.push(setTimeout(finish, clip.seconds * 1000 + 150));
+    };
+    const img = document.createElement('img');
+    img.onload = start;
+    img.onerror = () => {
+      if (finished) return;
+      finished = true;
+      timers.forEach(clearTimeout);
+      window.removeEventListener('keydown', skip, true);
+      stopAudio();
+      failRef.current();
+    };
+    img.src = clip.image;
+    // Never longer than this, whatever happens.
+    timers.push(setTimeout(finish, (clip.seconds + 6) * 1000));
+    return () => {
+      timers.forEach(clearTimeout);
+      window.removeEventListener('keydown', skip, true);
+      stopAudio();
+    };
+  }, [clip, sound]);
+
+  return (
+    <div className="startup-intro startup-intro--video" role="img" aria-label="LUMIO" data-testid="startup-intro" data-mode={mode} data-kind="image">
+      {shown ? <img className="startup-intro__video" src={clip.image} alt="" aria-hidden="true" draggable={false} /> : null}
+      <audio ref={audio} src={clip.audio} preload="auto" aria-hidden="true" />
+      <div ref={cover} className="startup-intro__cover" style={{ opacity: shown ? 0 : 1 }} aria-hidden="true" />
+    </div>
+  );
 }
 
 const DIAG_KEY = 'lumio:intro-diagnostic';
@@ -99,7 +183,11 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
       v.pause();
       v.removeAttribute('src');
       v.load();
-      recordIntroProblem(reason, v);
+      try {
+        recordIntroProblem(reason, v);
+      } catch {
+        /* diagnostics must never block the fallback */
+      }
       failRef.current();
     };
     const onError = () => fail(`error ${v.error?.code ?? '?'}${v.error?.message ? ` (${v.error.message})` : ''}`);

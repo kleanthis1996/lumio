@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
+import { CrashBoundary } from './app/CrashScreen';
 import { installRouter } from './app/router';
 import { installPerformance } from './stores/performance';
 // Registers the built-in demo transport (lumio-demo://).
@@ -21,6 +22,8 @@ if (!root) throw new Error('LUMIO: #root element missing');
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <CrashBoundary>
+      <App />
+    </CrashBoundary>
   </StrictMode>,
 );

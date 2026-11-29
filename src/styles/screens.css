@@ -2252,3 +2252,36 @@
   height: 1px;
   opacity: 0;
 }
+
+/* ---------------------------------------------------------------- crash screen */
+
+.crash {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: var(--safe-y) var(--safe-x);
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-align: center;
+}
+
+.crash__title {
+  font-size: var(--text-3xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.crash__message {
+  font-size: var(--text-lg);
+  color: var(--color-text-muted);
+}
+
+.crash__detail {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  max-width: 70rem;
+  word-break: break-word;
+}

@@ -49,7 +49,8 @@ instead, LG's own review is needed.
 | Subtitles | WebVTT/SRT from addons, with LUMIO's size, position and look | `htmlVideoEngine.ts` |
 | Trailers | No automatic trailers on Home: YouTube's embedded player refuses apps loaded from the file system. The title page's **Trailer** button opens the TV's YouTube app (`youtube.leanback.v4`) | `features/trailers` |
 | Voice | Reported as unavailable; typing and the ready-made choices work. LG does not offer third-party apps a documented speech API | `services/voice` |
-| Intro, logos | Same as Android (the film plays through `<video>`) | — |
+| Intro | The same film, played as an animated image (`media/lumio-intro.webp`) with its sound track (`.m4a`). The TV's video player is not used at start-up: on a real TV it showed black and never reported the end. The app is never held behind the intro for more than 15 s | `brand/StartupIntro.tsx` |
+| Crash screen | If anything crashes, a message with a Restart button appears instead of a black screen | `app/CrashScreen.tsx` |
 
 ## Verified so far
 
