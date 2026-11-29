@@ -223,6 +223,15 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.equal(await debug('engineStatus'), 'idle');
   });
 
+  it('audio: when the English soundtrack can’t be played, another version is used — never the commentary', async () => {
+    await goto('/play/movie/lumiodemo%3Anorthbound', 400);
+    await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
+    await page.waitForFunction(() => window.__lumioDebug.audio().replace('*', '') === 'en,el', null, { timeout: 10000 });
+    await page.waitForFunction(() => /en\*/.test(window.__lumioDebug.audio()), null, { timeout: 5000 });
+    assert.equal(await debug('phase'), 'active');
+    await goto('/', 600);
+  });
+
   it('Start from beginning: on the title page next to Resume; plays from 0:00', async () => {
     await goto('/details/movie/lumiodemo%3Airon-orchard', 900);
     await page.waitForSelector('[data-nav-id="details:start-over:lumiodemo:iron-orchard"]', { timeout: 5000 });

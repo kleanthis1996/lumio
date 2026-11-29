@@ -41,11 +41,15 @@ export class MockPlaybackEngine extends EngineEmitter implements PlaybackEngine 
     this.bufferedOnce = false;
     // Simulated audio tracks: `audio=el,en` → tracks in that order, the first being the stream's default.
     // `audio=zh,en:commentary,en` → language[:role]; the first track is the stream's default.
-    const audio = (url.searchParams.get('audio') ?? '').split(',').filter((l) => /^[a-z]{2,3}(:(main|commentary|description))?$/.test(l));
+    const audio = (url.searchParams.get('audio') ?? '').split(',').filter((l) => /^[a-z]{2,3}(:(main|commentary|description))?!?$/.test(l));
+    // Like a real player, start on the first track the device can play.
+    const first = Math.max(0, audio.findIndex((x) => !x.endsWith('!')));
     const audioTracks: AudioTrack[] = audio.map((spec, i) => {
-      const [language, role] = spec.split(':') as [string, AudioTrack['role'] | undefined];
+      // A trailing "!" marks a track the device can't play (e.g. TrueHD on a box without it).
+      const unsupported = spec.endsWith('!');
+      const [language, role] = spec.replace('!', '').split(':') as [string, AudioTrack['role'] | undefined];
       const label = role === 'commentary' ? `${language.toUpperCase()} Commentary` : role === 'description' ? `${language.toUpperCase()} Audio Description` : language.toUpperCase();
-      return { id: `m${i}`, language, label, channels: role ? 2 : 6, selected: i === 0, active: i === 0, role: role ?? 'main', isDefault: i === 0 || undefined };
+      return { id: `m${i}`, language, label, channels: role ? 2 : 6, selected: i === first, active: i === first, role: role ?? 'main', isDefault: i === 0 || undefined, ...(unsupported ? { supported: false, codec: 'audio/true-hd' } : {}) };
     });
     this.emit({ status: 'loading', position: 0, duration, buffered: 0, simulated: true, error: undefined, audioTracks });
 

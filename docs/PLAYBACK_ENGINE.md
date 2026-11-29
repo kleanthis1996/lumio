@@ -101,6 +101,21 @@ English while another track plays. On webOS, switching also goes through LG's me
 (`luna://com.webos.media/selectTrack` with the element's `mediaId`), because the TV's pipeline does
 not always follow `audioTracks[i].enabled`; the list is reported again 1.2 s after a switch.
 
+**Soundtracks the device can't play.** Media3 now reports every audio track, marking the ones this
+box can neither decode nor pass through to the TV/soundbar (`supported: false`, with the format).
+Before, those were left out, so on a remux with English Dolby TrueHD + an English commentary in
+Dolby Digital, the commentary looked like the only English track and was used. Now:
+- unplayable tracks are never chosen; with no playable main soundtrack, anything but a commentary
+  comes first, and a commentary only as the very last resort;
+- when the preferred-language main soundtrack exists but can't be played, the player tries the
+  other versions from the same moment (`orchestrator.tryAnotherVersion`) and comes back to this one
+  if none plays; a message says why;
+- the box reports which formats it plays (`audioCodecs`: decoders + HDMI pass-through via Media3
+  `AudioCapabilities`), and Smart Play ranks versions declaring only an unplayable format
+  (TrueHD, DTS, DTS-HD; Atmos by its carrier) 30 points lower instead of giving them a bonus;
+- unlabelled tracks of one language: the full soundtrack (more channels, earlier in the file) wins
+  over a stereo track, even if the player started on the stereo one.
+
 It never selects a language the stream does not contain. The player re-runs the decision whenever
 the tracks, the preference or the hand pick change. That covers a new source after a recovery, and
 a change in Settings or in the player's Playback settings. A change of preference while watching

@@ -64,6 +64,8 @@ export interface PlaybackCapabilities {
   /** Containers that may or may not play (e.g. MKV in Chromium). */
   uncertainContainers: Exclude<Container, null>[];
   videoCodecs: Exclude<VideoCodec, null>[];
+  /** Audio formats the device can play (decoder or HDMI pass-through); absent = unknown. */
+  audioCodecs?: string[];
   hdr: boolean;
   /** Engine cannot play streams the addon flags as notWebReady. */
   requiresWebReady: boolean;
@@ -114,6 +116,10 @@ export interface AudioTrack {
   role?: AudioRole;
   /** Marked as the stream's default track. */
   isDefault?: boolean;
+  /** False when this device can't decode or pass through the track (e.g. TrueHD/DTS on many boxes). */
+  supported?: boolean;
+  /** Audio format (MIME type), when the engine reports it. */
+  codec?: string;
 }
 
 export interface EngineState {

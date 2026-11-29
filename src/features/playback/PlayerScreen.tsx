@@ -14,7 +14,7 @@ import { SubtitleOverlay } from './SubtitleOverlay';
 import type { MetaDetail, Subtitle, Video } from '../../integrations/stremio/types';
 import { focusManager } from '../../navigation/focusManager';
 import { remoteKey } from '../../platform/platform';
-import { audioLanguageOrder, audioRoleOf, chooseAudioTrack, isRegularAudio, playingTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
+import { audioCodecName, audioLanguageOrder, audioRoleOf, unplayableMainTrack, chooseAudioTrack, isRegularAudio, playingTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
 import { useResource } from '../../services/resource';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { libraryActions, libraryStore } from '../../stores/library';
@@ -378,10 +378,30 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
       toast(playingLang ? t('player.audioFallback', { language: languageLabel(preferredAudio!, tr), playing: languageLabel(playingLang, tr) }) : t('player.audioUnavailable', { language: languageLabel(preferredAudio!, tr) }));
     }
   }, [canSwitchAudio, audioDecision, audioPref, manualAudio, preferredAudio, tracks, engine, session.current, t, tr]);
+  // The film's main soundtrack is in this version but the device can't play it (TrueHD/DTS on
+  // many boxes): rather than leave the viewer with a commentary or another language, try the
+  // other versions from the same moment; if none plays, this one carries on.
+  const versionTried = useRef<string | null>(null);
+  useEffect(() => {
+    const sourceId = session.current?.candidate.id;
+    if (session.phase !== 'active' || !sourceId || versionTried.current === sourceId) return;
+    const blocked = unplayableMainTrack(tracks, preferredAudio, wantDescription);
+    if (!blocked) return;
+    versionTried.current = sourceId;
+    const format = audioCodecName(blocked.codec);
+    const language = blocked.language ? languageLabel(blocked.language, tr) : '';
+    if (orchestrator.hasUntriedSource()) {
+      toast(t('player.audioUnplayableTrying', { format: format ?? t('player.audioThisFormat'), language }));
+      void orchestrator.tryAnotherVersion('unsupported-format').then((s) => s.phase === 'active' && engine.play());
+    } else {
+      toast(t('player.audioUnplayable', { format: format ?? t('player.audioThisFormat'), language }));
+    }
+  }, [session.phase, session.current, tracks, preferredAudio, wantDescription, orchestrator, engine, t, tr]);
+
   // What is really playing (the engine's active track when it can tell), never just the label we set.
   const playingAudio = playingTrack(tracks);
   // Standard: only the film's real soundtracks; Advanced also lists commentary / extras, labelled.
-  const audioOptions = tracks.filter((x) => advanced || isRegularAudio(x, wantDescription) || x === playingAudio);
+  const audioOptions = tracks.filter((x) => (x.supported !== false || advanced) && (advanced || isRegularAudio(x, wantDescription) || x === playingAudio));
 
   const playing = state.status === 'playing' || state.status === 'buffering';
   const active = session.phase === 'active';
@@ -680,6 +700,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
                       className={`option ${playingThis ? 'is-selected' : ''}`}
                       data-nav=""
                       data-nav-id={`audio:${a.id}`}
+                      disabled={a.supported === false}
                       onClick={() => {
                         engine.setAudioTrack(a.id);
                         // Remembered for this title only (with its kind, if it isn't the main soundtrack).
@@ -692,6 +713,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
                         {a.language ? languageLabel(a.language, tr) : t('player.audioTrackN', { n: tracks.indexOf(a) + 1 })}
                         {role === 'commentary' ? <span className="option__hint"> · {t('player.audioCommentary')}</span> : role === 'description' ? <span className="option__hint"> · {t('player.audioDescription')}</span> : null}
                         {a.label && role !== 'commentary' && role !== 'description' ? <span className="option__hint"> · {a.label}</span> : null}
+                        {a.supported === false ? <span className="option__hint"> · {t('player.audioNotOnDevice', { format: audioCodecName(a.codec) ?? t('player.audioThisFormat') })}</span> : null}
                       </span>
                       {playingThis ? <Icon name="check" /> : null}
                     </button>

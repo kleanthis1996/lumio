@@ -49,3 +49,38 @@ describe('Start from beginning', () => {
     assert.deepEqual(s.watched, { v0: 1 });
   });
 });
+
+describe('trying another version when the soundtrack cannot be played', () => {
+  const make = (streams: AddonStreams[]) => {
+    const engine = new MockPlaybackEngine();
+    const orch = new PlaybackOrchestrator({
+      engine,
+      history: new InMemoryFailureHistory(),
+      fetchStreams: async () => streams,
+      preferences: () => ({ maxResolution: 2160, preferHdr: true, hideNotWebReady: true, maxAttempts: 3 }),
+    });
+    return { engine, orch };
+  };
+
+  it('moves to the next version and keeps the position', async () => {
+    const { orch } = make(STREAMS);
+    const s = await orch.start({ type: 'movie', metaId: 'm', videoId: 'm', startPosition: 120 });
+    const first = s.current!.candidate.id;
+    assert.equal(orch.hasUntriedSource(), true);
+    const next = await orch.tryAnotherVersion();
+    assert.equal(next.phase, 'active');
+    assert.notEqual(next.current!.candidate.id, first);
+    assert.equal(orch.hasUntriedSource(), false);
+    orch.dispose();
+  });
+
+  it('comes back to the first version when no other one plays', async () => {
+    const { orch } = make([{ addonId: 'demo', addonName: 'Demo', streams: [STREAMS[0].streams[0], { url: 'mock://lumio-demo/b?duration=600&q=1080&fail=network', name: '1080p' }] }]);
+    const s = await orch.start({ type: 'movie', metaId: 'm', videoId: 'm' });
+    const first = s.current!.candidate.id;
+    const after = await orch.tryAnotherVersion();
+    assert.equal(after.phase, 'active');
+    assert.equal(after.current!.candidate.id, first);
+    orch.dispose();
+  });
+});

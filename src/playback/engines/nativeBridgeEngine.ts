@@ -103,12 +103,14 @@ export function parseCapabilities(json: string): PlaybackCapabilities {
     containers: pick(r.containers, CONTAINERS),
     uncertainContainers: pick(r.uncertainContainers, CONTAINERS),
     videoCodecs: pick(r.videoCodecs, CODECS),
+    audioCodecs: Array.isArray(r.audioCodecs) ? pick(r.audioCodecs, AUDIO_CODECS) : undefined,
     hdr: r.hdr === true,
     requiresWebReady: false,
     subtitles: r.subtitles !== false,
   };
 }
 
+const AUDIO_CODECS = ['aac', 'ac3', 'eac3', 'eac3-joc', 'truehd', 'dts', 'dts-hd', 'opus', 'mp3'] as const;
 const ROLES: AudioRole[] = ['main', 'commentary', 'description', 'supplementary', 'unknown'];
 
 function parseTracks(list: unknown[] | undefined): AudioTrack[] {
@@ -124,6 +126,8 @@ function parseTracks(list: unknown[] | undefined): AudioTrack[] {
       active: typeof t.active === 'boolean' ? t.active : undefined,
       role: ROLES.includes(t.role as AudioRole) ? (t.role as AudioRole) : undefined,
       isDefault: t.isDefault === true || undefined,
+      supported: t.supported === false ? false : undefined,
+      codec: typeof t.codec === 'string' ? t.codec.slice(0, 40) : undefined,
     }))
     .filter((t) => t.id)
     .slice(0, 32);

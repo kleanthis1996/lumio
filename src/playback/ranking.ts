@@ -33,6 +33,8 @@ export interface ScoringModel {
   containerSupported: number;
   containerUncertain: number;
   audioBonus: Record<string, number>;
+  /** The source declares only an audio format the device reported it can't play (e.g. TrueHD on a box without it). */
+  audioUnplayablePenalty: number;
   bingeGroupMatch: number;
   /** Declared audio language matches the preference / declared multi-audio / declares only other languages. */
   audioLanguageMatch: number;
@@ -59,6 +61,7 @@ export const DEFAULT_SCORING: ScoringModel = {
   containerSupported: 6,
   containerUncertain: -8,
   audioBonus: { atmos: 4, truehd: 3, 'dts-hd': 3, eac3: 2, dts: 1, ac3: 1, aac: 1 },
+  audioUnplayablePenalty: -30,
   bingeGroupMatch: 30,
   audioLanguageMatch: 14,
   audioLanguageMulti: 6,
@@ -72,6 +75,25 @@ export const DEFAULT_SCORING: ScoringModel = {
 };
 
 /** Can this engine plausibly play the candidate, given only what it declared? */
+/** Formats able to carry a source's declared soundtrack (Atmos is TrueHD in remuxes, E-AC-3 in web releases). */
+export function audioNeeds(c: Pick<StreamCandidate, 'quality' | 'label' | 'detail' | 'filename'>): string[] | null {
+  const text = `${c.label} ${c.detail} ${c.filename ?? ''}`.toLowerCase();
+  switch (c.quality.audio) {
+    case 'truehd':
+      return ['truehd'];
+    case 'dts-hd':
+      return ['dts-hd', 'dts'];
+    case 'dts':
+      return ['dts', 'dts-hd'];
+    case 'atmos':
+      if (/\btruehd\b/.test(text)) return ['truehd'];
+      if (/\b(e-?ac-?3|ddp|dd\+)/.test(text)) return ['eac3-joc', 'eac3'];
+      return null;
+    default:
+      return null;
+  }
+}
+
 export function checkEligibility(c: StreamCandidate, caps: PlaybackCapabilities, prefs: RankingPreferences): Eligibility {
   const reasons: IneligibleReason[] = [];
   let uncertain = false;
@@ -116,7 +138,13 @@ export function scoreCandidate(
   if (c.quality.container) {
     b.container = caps.containers.includes(c.quality.container) ? model.containerSupported : caps.uncertainContainers.includes(c.quality.container) ? model.containerUncertain : 0;
   }
-  if (c.quality.audio) b.audio = model.audioBonus[c.quality.audio] ?? 0;
+  if (c.quality.audio) {
+    const needs = audioNeeds(c);
+    // Only when the device told us what it plays: a version whose soundtrack it can't play would
+    // leave just a commentary or another language, so it goes down the list instead of up.
+    if (caps.audioCodecs && needs && !needs.some((codec) => caps.audioCodecs!.includes(codec))) b.audio = model.audioUnplayablePenalty;
+    else b.audio = model.audioBonus[c.quality.audio] ?? 0;
+  }
   if (prefs.previousBingeGroup && c.bingeGroup && c.bingeGroup === prefs.previousBingeGroup) b.bingeGroup = model.bingeGroupMatch;
   const langs = c.quality.languages;
   if (prefs.preferredAudio && langs.length > 0) {

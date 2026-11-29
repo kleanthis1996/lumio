@@ -11,7 +11,10 @@ import android.os.Looper
 import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -23,6 +26,7 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import android.graphics.Color
@@ -115,6 +119,31 @@ class Media3Player(
 
     /* ------------------------------------------------------------ capabilities */
 
+    /**
+     * Audio formats this box can really play: its own decoders, or pass-through to the TV /
+     * soundbar over HDMI (what Media3 itself uses). TrueHD and DTS are often neither.
+     */
+    @OptIn(UnstableApi::class)
+    @Suppress("DEPRECATION") // 3-argument form exists in Media3 1.2+ (this app uses 1.5.1)
+    private fun audioCodecs(decoders: Set<String>): JSONArray {
+        val pass = try {
+            AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null)
+        } catch (_: Throwable) {
+            null
+        }
+        fun can(mime: String, encoding: Int) = mime in decoders || pass?.supportsEncoding(encoding) == true
+        val out = JSONArray().put("aac")
+        if (can("audio/ac3", C.ENCODING_AC3)) out.put("ac3")
+        if (can("audio/eac3", C.ENCODING_E_AC3)) out.put("eac3")
+        if (can("audio/eac3-joc", C.ENCODING_E_AC3_JOC)) out.put("eac3-joc")
+        if (can("audio/true-hd", C.ENCODING_DOLBY_TRUEHD)) out.put("truehd")
+        if (can("audio/vnd.dts", C.ENCODING_DTS)) out.put("dts")
+        if (can("audio/vnd.dts.hd", C.ENCODING_DTS_HD)) out.put("dts-hd")
+        if ("audio/opus" in decoders) out.put("opus")
+        if ("audio/mpeg" in decoders) out.put("mp3")
+        return out
+    }
+
     fun capabilities(): JSONObject {
         val decoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
             .filter { !it.isEncoder }
@@ -132,6 +161,7 @@ class Media3Player(
             .put("containers", JSONArray(listOf("mp4", "mkv", "webm", "ts", "m3u8", "mov")))
             .put("uncertainContainers", JSONArray(listOf("avi")))
             .put("videoCodecs", codecs)
+            .put("audioCodecs", audioCodecs(decoders))
             .put("hdr", displaySupportsHdr())
             .put("subtitles", true)
     }
@@ -361,9 +391,13 @@ class Media3Player(
         tracks.groups.forEachIndexed { g, group ->
             if (group.type != C.TRACK_TYPE_AUDIO) return@forEachIndexed
             for (t in 0 until group.length) {
-                if (!group.isTrackSupported(t)) continue
                 val f = group.getTrackFormat(t)
                 val o = JSONObject().put("id", "a$g:$t").put("selected", group.isTrackSelected(t))
+                // Tracks this box can't decode are reported too (marked), so LUMIO knows the
+                // film's main soundtrack exists but can't be played here — instead of quietly
+                // ending up on the only playable one, which is often a commentary.
+                if (!group.isTrackSupported(t)) o.put("supported", false)
+                f.sampleMimeType?.let { o.put("codec", it) }
                 f.language?.let { o.put("language", it) }
                 f.label?.let { o.put("label", it) }
                 if (f.channelCount > 0) o.put("channels", f.channelCount)

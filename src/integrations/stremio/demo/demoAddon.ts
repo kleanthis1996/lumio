@@ -97,7 +97,9 @@ function demoStreams(videoId: string, title: DemoTitle): RawStream[] {
       name: 'LUMIO Demo\n4K',
       description: `Simulated stream · 2160p · HDR10 · HEVC · Dolby Atmos · Multi audio (Greek, English commentary, English)\n💾 ${(title.runtimeMin * 0.14).toFixed(1)} GB`,
       // Greek is the stream's default track here, so the English-first choice is visible.
-      url: `${base}&q=2160&audio=el,en:commentary,en${hashString(title.slug) % 3 === 1 ? '&failAfter=45' : ''}`,
+      // "Northbound": a remux whose English soundtrack the device "can't play" (marked "!"),
+      // with an English commentary that plays — LUMIO must move to another version, not use it.
+      url: `${base}&q=2160&audio=${title.slug === 'northbound' ? 'en!,en:commentary,el' : 'el,en:commentary,en'}${hashString(title.slug) % 3 === 1 ? '&failAfter=45' : ''}`,
       behaviorHints: { bingeGroup: 'lumio-demo-2160', filename: `${title.slug}.2160p.HDR10.HEVC.Atmos.mp4`, videoSize: Math.round(title.runtimeMin * 0.14 * 1024 ** 3) },
     },
     {

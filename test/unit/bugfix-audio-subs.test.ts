@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { audioRoleOf, chooseAudioTrack, isRegularAudio, playingTrack } from '../../src/playback/tracks';
+import { audioCodecName, audioRoleOf, chooseAudioTrack, isRegularAudio, playingTrack, unplayableMainTrack } from '../../src/playback/tracks';
+import { audioNeeds } from '../../src/playback/ranking';
 import type { AudioTrack } from '../../src/playback/types';
 import { MockPlaybackEngine } from '../../src/playback/engines/mockEngine';
 import { cueAt, parseSubtitles, type Cue } from '../../src/playback/subtitles/cues';
@@ -142,5 +143,46 @@ describe('subtitles: discovery across providers', () => {
     assert.equal(found?.timing.reason, 'fps-corrected');
     const last = found!.cues.reduce((m: number, c: Cue) => Math.max(m, c.end), 0);
     assert.ok(last <= 6000 + 20);
+  });
+});
+
+describe('commentary picked when the main soundtrack cannot be played on the device', () => {
+  // A 4K remux: English TrueHD (the box can't play it), English commentary (AC-3), Italian (AC-3).
+  const remux = () => [
+    tr('a0', 'eng', { label: 'English TrueHD Atmos 7.1', channels: 8, isDefault: true, supported: false, codec: 'audio/true-hd' }),
+    tr('a1', 'eng', { label: 'Commentary with the director', channels: 2, selected: true, active: true }),
+    tr('a2', 'ita', { channels: 6 }),
+  ];
+
+  it('never stays on the commentary just because it is the only playable English track', () => {
+    const d = choose(remux());
+    assert.equal(d.track?.id, 'a2');
+    assert.notEqual(d.track?.id, 'a1');
+  });
+
+  it('reports the unplayable English main track, so the player tries another version', () => {
+    assert.equal(unplayableMainTrack(remux(), 'en')?.id, 'a0');
+    assert.equal(audioCodecName('audio/true-hd'), 'Dolby TrueHD');
+    // A version whose English main track plays: nothing to do.
+    assert.equal(unplayableMainTrack([tr('x', 'eng', { channels: 6 }), tr('y', 'eng', { supported: false })], 'en'), null);
+  });
+
+  it('only a commentary is playable: anything else first, commentary as the very last resort', () => {
+    const onlyCommentary = [tr('a0', 'eng', { supported: false }), tr('a1', 'eng', { label: 'Commentary', selected: true })];
+    assert.equal(choose(onlyCommentary).track?.id, 'a1');
+    const withDescription = [tr('a0', 'eng', { supported: false }), tr('a1', 'eng', { label: 'Commentary', selected: true }), tr('a2', 'eng', { label: 'English AD' })];
+    assert.equal(choose(withDescription).track?.id, 'a2');
+  });
+
+  it('unlabelled tracks in one language: the full soundtrack beats a stereo track, even if the player started on the stereo one', () => {
+    const d = choose([tr('a0', 'eng', { channels: 6 }), tr('a1', 'eng', { channels: 2, selected: true, active: true })]);
+    assert.equal(d.track?.id, 'a0');
+  });
+
+  it('Smart Play ranks a TrueHD-only version below one the device can play, when the device says so', () => {
+    const base = { label: 'x', detail: '', filename: undefined };
+    assert.deepEqual(audioNeeds({ ...base, quality: { audio: 'atmos' }, label: '2160p TrueHD Atmos' } as never), ['truehd']);
+    assert.deepEqual(audioNeeds({ ...base, quality: { audio: 'atmos' }, label: '2160p DDP5.1 Atmos' } as never), ['eac3-joc', 'eac3']);
+    assert.equal(audioNeeds({ ...base, quality: { audio: 'ac3' } } as never), null);
   });
 });

@@ -105,10 +105,18 @@ export function chooseAudioTrack(
   if (tracks.length === 0) return { track: null, reason: 'none', switchNeeded: false };
   const current = playingTrack(tracks) ?? tracks[0];
   const want = !!opts.wantDescription;
-  const regular = tracks.filter((t) => isRegularAudio(t, want));
-  const pool = regular.length ? regular : [];
+  // Only tracks this device can really play (a TrueHD/DTS track a box can't decode is never chosen).
+  const playable = tracks.filter((t) => t.supported !== false);
+  const pool = playable.filter((t) => isRegularAudio(t, want));
+  // Ties between tracks of one language: declared main, the default flag, the full soundtrack
+  // (5.1 before a stereo commentary nobody labelled), then file order; staying put only breaks exact ties.
   const score = (t: AudioTrack) =>
-    (want && audioRoleOf(t) === 'description' ? 8 : 0) + (audioRoleOf(t) === 'main' ? 4 : 0) + (t.isDefault ? 2 : 0) + (t === current ? 1 : 0) + Math.min(8, t.channels ?? 2) / 100;
+    (want && audioRoleOf(t) === 'description' ? 8 : 0) +
+    (audioRoleOf(t) === 'main' ? 4 : 0) +
+    (t.isDefault ? 2 : 0) +
+    Math.min(8, t.channels ?? 2) / 10 -
+    tracks.indexOf(t) / 1000 +
+    (t === current ? 0.0001 : 0);
   const best = (list: AudioTrack[]) => [...list].sort((a, b) => score(b) - score(a))[0];
   const byLang = (lang: string | null | undefined, list = pool) => (lang ? best(list.filter((t) => toIso1(t.language) === lang)) : undefined);
   const decide = (track: AudioTrack, reason: AudioDecision['reason']): AudioDecision => ({ track, reason, switchNeeded: current.id !== track.id });
@@ -116,21 +124,52 @@ export function chooseAudioTrack(
   // A language picked by hand ("en", or "en:commentary" when the viewer chose that on purpose).
   const [manualLang, manualRole] = (opts.manual ?? '').split(':');
   const manual = manualRole
-    ? tracks.find((t) => toIso1(t.language) === manualLang && audioRoleOf(t) === manualRole)
-    : byLang(manualLang || null, tracks.filter((t) => isRegularAudio(t, want)).length ? tracks.filter((t) => isRegularAudio(t, want)) : tracks);
+    ? playable.find((t) => toIso1(t.language) === manualLang && audioRoleOf(t) === manualRole)
+    : byLang(manualLang || null, pool.length ? pool : playable);
   if (manual) return decide(manual, 'manual');
-  if (pool.length === 0) return { track: current, reason: 'stream-default', switchNeeded: false };
+  if (pool.length === 0) {
+    // No playable main soundtrack at all: anything but commentary first; commentary only as the
+    // very last resort (sound is better than silence) — the player then looks for another version.
+    const fallback = best(playable.filter((t) => audioRoleOf(t) !== 'commentary')) ?? best(playable) ?? current;
+    return decide(fallback, 'stream-default');
+  }
   if (opts.preferred) {
     const preferred = byLang(opts.preferred);
     if (preferred) return decide(preferred, 'preferred');
     const english = byLang('en');
     if (english) return decide(english, 'fallback');
   }
-  const streamDefault = pool.find((t) => t.isDefault) ?? (isRegularAudio(current, want) ? current : undefined);
+  const streamDefault = pool.find((t) => t.isDefault) ?? (pool.includes(current) ? current : undefined);
   if (streamDefault) return decide(streamDefault, opts.preferred ? 'fallback' : 'stream-default');
   const appLang = byLang(opts.appLocale);
   if (appLang) return decide(appLang, 'fallback');
   return decide(best(pool), 'fallback');
+}
+
+/**
+ * The film's main soundtrack exists in the wanted language (or, failing a playable main track
+ * in any language, at all) but this device can't play it. Returns that track, or null.
+ * Used to try another version of the film instead of settling for a commentary.
+ */
+export function unplayableMainTrack(tracks: AudioTrack[], preferred: string | null, wantDescription = false): AudioTrack | null {
+  const regular = tracks.filter((t) => isRegularAudio(t, wantDescription));
+  const playable = regular.filter((t) => t.supported !== false);
+  const blocked = regular.filter((t) => t.supported === false);
+  if (!blocked.length) return null;
+  if (preferred && !playable.some((t) => toIso1(t.language) === preferred)) return blocked.find((t) => toIso1(t.language) === preferred) ?? (playable.length ? null : blocked[0]);
+  return playable.length ? null : blocked[0];
+}
+
+/** Friendly name of an audio format, for messages ("Dolby TrueHD"). */
+export function audioCodecName(mime: string | undefined): string | null {
+  if (!mime) return null;
+  const m = mime.toLowerCase();
+  if (m.includes('true-hd')) return 'Dolby TrueHD';
+  if (m.includes('dts.hd') || m.includes('dts-hd')) return 'DTS-HD';
+  if (m.includes('dts')) return 'DTS';
+  if (m.includes('eac3')) return 'Dolby Digital Plus';
+  if (m.includes('ac3')) return 'Dolby Digital';
+  return null;
 }
 
 /** Languages in the order the native player should prefer them (Media3 preferred audio languages). */

@@ -217,6 +217,25 @@ export class PlaybackOrchestrator {
     return this.runAttempts(1, startPosition ?? this.lastPosition, controller.signal);
   }
 
+  /** True when another eligible source of this title hasn't been tried yet in this session. */
+  hasUntriedSource(): boolean {
+    return this.remainingBudget() > 0 && this.order.some((r) => !this.attempted.has(r.candidate.id));
+  }
+
+  /**
+   * The current version plays but isn't right (its main soundtrack can't be played on this
+   * device): try the other versions from the same position. If none of them plays, go back to
+   * this one — it is still better than stopping.
+   */
+  async tryAnotherVersion(kind: PlaybackErrorKind = 'unsupported-format'): Promise<PlaybackSessionState> {
+    const original = this.state.current?.candidate.id;
+    // Enough attempts left to try others *and* come back to this one.
+    if (this.state.phase !== 'active' || !original || !this.hasUntriedSource() || this.remainingBudget() < this.deps.preferences().maxAttempts + 2) return this.state;
+    const s = await this.recover(kind);
+    if (s.phase === 'failed' && !this.controller?.signal.aborted) return this.playCandidate(original, this.lastPosition);
+    return s;
+  }
+
   /**
    * Mid-playback failure: mark the current source failed and continue from the same position
    * with the next untried eligible candidate. Called automatically from engine monitoring.
