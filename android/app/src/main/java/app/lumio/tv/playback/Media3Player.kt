@@ -68,13 +68,13 @@ class Media3Player(
     }
 
     /** Gap below the last subtitle line, as a fraction of the picture height (TV safe area included). */
-    private var subtitleBottom = 0.12f
+    private var subtitleBottom = 0.075f
     private var lastCues: List<Cue> = emptyList()
 
     // LUMIO defaults until the web layer sends the viewer's settings: large text, a clear gap
     // above the bottom edge (TV safe area + breathing room), dark box behind the text.
     init {
-        setSubtitleStyle(0.068f, 0.12f, true)
+        setSubtitleStyle(0.068f, 0.075f, true)
     }
 
     private var player: ExoPlayer? = null

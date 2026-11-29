@@ -439,7 +439,7 @@ export const el: Record<MessageKey, string> = {
   'settings.subtitles.size': 'Μέγεθος κειμένου',
   'settings.subtitles.background': 'Σκούρο πλαίσιο πίσω από το κείμενο',
   'settings.subtitles.position': "Θέση",
-  'settings.subtitles.positionHint': "Απόσταση από το κάτω μέρος της οθόνης. Η Κανονική αφήνει καθαρό κενό πάνω από την άκρη της τηλεόρασης.",
+  'settings.subtitles.positionHint': "Απόσταση από το κάτω μέρος της οθόνης. Η Κανονική είναι λίγο πάνω από την άκρη της τηλεόρασης, με μικρό κενό.",
   'settings.subtitles.position.lower': "Χαμηλότερα",
   'settings.subtitles.position.standard': "Κανονική",
   'settings.subtitles.position.higher': "Ψηλότερα",

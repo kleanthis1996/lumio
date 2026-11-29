@@ -25,7 +25,7 @@ export class HtmlVideoEngine extends EngineEmitter implements PlaybackEngine {
   private track?: HTMLTrackElement;
   private trackUrl?: string;
   private cleanup: (() => void)[] = [];
-  private style: SubtitleStyle = { textFraction: 0.068, bottomFraction: 0.12, background: true };
+  private style: SubtitleStyle = { textFraction: 0.068, bottomFraction: 0.075, background: true };
   private audioLanguages: string[] = [];
 
   constructor() {

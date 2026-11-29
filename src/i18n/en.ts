@@ -459,7 +459,7 @@ export const en = {
   'settings.subtitles.size': 'Text size',
   'settings.subtitles.background': 'Dark box behind the text',
   'settings.subtitles.position': "Position",
-  'settings.subtitles.positionHint': "Distance from the bottom of the screen. Standard leaves a clear gap above the TV’s edge.",
+  'settings.subtitles.positionHint': "Distance from the bottom of the screen. Standard sits just above the TV’s edge with a small gap.",
   'settings.subtitles.position.lower': "Lower",
   'settings.subtitles.position.standard': "Standard",
   'settings.subtitles.position.higher': "Higher",

@@ -106,10 +106,10 @@ export function resetPreferences() {
 }
 
 /**
- * Subtitle bottom gap as a fraction of the picture height. "Standard" = the TV safe area
- * (5 %, overscan) plus clear breathing room; never so high that it covers the picture's centre.
+ * Subtitle bottom gap as a fraction of the picture height. "Standard" = just above the TV safe
+ * area (5 %, overscan) with a visible gap — tuned on a real TV (12 % looked too high).
  */
-export const SUBTITLE_BOTTOM: Record<SubtitlePosition, number> = { lower: 0.08, standard: 0.12, higher: 0.18 };
+export const SUBTITLE_BOTTOM: Record<SubtitlePosition, number> = { lower: 0.05, standard: 0.075, higher: 0.11 };
 /** Subtitle text height as a fraction of the picture height (Media3's default is 0.0533). */
 export const SUBTITLE_TEXT: Record<SubtitleSize, number> = { small: 0.045, medium: 0.055, large: 0.068 };
 

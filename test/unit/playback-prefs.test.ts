@@ -62,9 +62,10 @@ describe('preferences migration and subtitle geometry', () => {
     assert.equal(restorePreferences({ subtitles: { position: 'nonsense' } }, 3)?.subtitles.position, 'standard');
   });
 
-  it('keeps every subtitle position above the TV safe area (5 %) and well below the picture centre', () => {
-    for (const f of Object.values(SUBTITLE_BOTTOM)) assert.ok(f >= 0.08 && f <= 0.2, String(f));
-    assert.ok(SUBTITLE_BOTTOM.standard > 0.05 + 0.05, 'standard = safe area + clear breathing room');
+  it('keeps every subtitle position at or above the TV safe area (5 %) and low in the picture', () => {
+    for (const f of Object.values(SUBTITLE_BOTTOM)) assert.ok(f >= 0.05 && f <= 0.15, String(f));
+    assert.ok(SUBTITLE_BOTTOM.standard > 0.05, 'standard sits above the TV safe area');
+    assert.ok(SUBTITLE_BOTTOM.lower < SUBTITLE_BOTTOM.standard && SUBTITLE_BOTTOM.standard < SUBTITLE_BOTTOM.higher);
     assert.ok(SUBTITLE_TEXT.small < SUBTITLE_TEXT.medium && SUBTITLE_TEXT.medium < SUBTITLE_TEXT.large);
   });
 });

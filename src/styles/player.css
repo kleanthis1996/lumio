@@ -81,7 +81,7 @@
 .player__cue {
   position: absolute;
   left: 50%;
-  bottom: var(--cue-bottom, 12%);
+  bottom: var(--cue-bottom, 7.5%);
   transform: translateX(-50%);
   z-index: 3;
   white-space: nowrap;

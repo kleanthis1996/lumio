@@ -110,8 +110,8 @@ Defined once in `preferences.subtitles` (`size`, `position`, `background`) and t
 of the picture height:
 
 - `SUBTITLE_TEXT`: 4.5 / 5.5 / 6.8 %.
-- `SUBTITLE_BOTTOM`: Lower 8 %, Standard 12 %, Higher 18 %. The 5 % overscan safe area plus clear
-  breathing room, never near the picture's centre.
+- `SUBTITLE_BOTTOM`: Lower 5 %, Standard 7.5 %, Higher 11 %. Standard sits just above the 5 % overscan
+  safe area with a visible gap; 12 % was tried first and looked too high on a real TV.
 
 Fractions work on any screen size, resolution or aspect ratio. The style is applied live through
 each engine's own renderer (`engine.setSubtitleStyle`):
@@ -119,7 +119,7 @@ each engine's own renderer (`engine.setSubtitleStyle`):
 | Engine | Mechanism | Verified |
 | --- | --- | --- |
 | Media3 | Every cue is placed by LUMIO in `onCues`: bottom cues (SRT/VTT without a position, ASS/SSA and embedded cues at the very bottom, picture subtitles) are put at `1 − gap`, anchored at their last line. Cues placed higher (signs, top captions) keep their place. `SubtitleView` bottom padding is 0, so the gap isn't counted twice. Size via `setFractionalTextSize`; look via `CaptionStyleCompat` (dark box, or white with a black outline); styles embedded in the file are ignored so the viewer's settings win. A cue on screen moves at once | Syntax-checked; to test on the box. The first version relied on `setBottomPaddingFraction` alone, which the box showed has no effect on cues that carry their own position (typical of MKV/ASS subtitles) |
-| HTML `<video>` | WebVTT cue `line` (percentage, bottom-aligned, `snapToLines=false`) plus `::cue` size and look; the track is re-shown so a cue already on screen moves at once | Measured in Chrome: 11.8 % gap at Standard, 17.3 % at Higher; text height 6.2 % → 4.1 % |
+| HTML `<video>` | WebVTT cue `line` (percentage, bottom-aligned, `snapToLines=false`) plus `::cue` size and look; the track is re-shown so a cue already on screen moves at once | Measured in Chrome with the first values (12 % / 18 %): 11.8 % and 17.3 % gaps; text height 6.2 % → 4.1 % |
 | Simulated | CSS variables from the same fractions | e2e |
 
 An older Android host app without the new bridge methods returns `false`. The panel then says that

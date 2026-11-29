@@ -265,14 +265,14 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await page.mouse.move(5, 5);
     await page.waitForSelector('.player.is-hidden', { timeout: 8000 });
     const standard = await gap();
-    assert.ok(standard.gap >= 0.1, `standard gap ${standard.gap.toFixed(3)} of the screen height`);
+    assert.ok(standard.gap >= 0.06, `standard gap ${standard.gap.toFixed(3)} of the screen height`);
     await openTracks();
     await page.click('[data-nav-id="live-subpos:higher"]');
     await page.click('[data-nav-id="live-subsize:small"]');
     await press('Escape');
     await page.waitForSelector('.player.is-hidden', { timeout: 8000 });
     const higher = await gap();
-    assert.ok(higher.gap > standard.gap + 0.04, 'moved up immediately');
+    assert.ok(higher.gap > standard.gap + 0.025, 'moved up immediately');
     assert.ok(higher.height < standard.height, 'smaller immediately');
     assert.equal(await debug('phase'), 'active', 'no restart');
     const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:preferences')).data);

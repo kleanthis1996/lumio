@@ -170,7 +170,7 @@ class LumioBridge(
     fun setSubtitleStyle(json: String) {
         val o = runCatching { JSONObject(json.take(500)) }.getOrNull() ?: return
         val text = o.optDouble("textFraction", 0.068).takeIf { it.isFinite() }?.coerceIn(0.03, 0.1) ?: 0.068
-        val bottom = o.optDouble("bottomFraction", 0.12).takeIf { it.isFinite() }?.coerceIn(0.0, 0.3) ?: 0.12
+        val bottom = o.optDouble("bottomFraction", 0.075).takeIf { it.isFinite() }?.coerceIn(0.0, 0.3) ?: 0.075
         val background = o.optBoolean("background", true)
         onMain { player.setSubtitleStyle(text.toFloat(), bottom.toFloat(), background) }
     }
