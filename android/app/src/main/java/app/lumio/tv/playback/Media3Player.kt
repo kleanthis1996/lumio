@@ -18,6 +18,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -65,6 +66,10 @@ class Media3Player(
     private val subtitles: SubtitleView = SubtitleView(context).also { view ->
         (surface.parent as android.view.ViewGroup).addView(view, 1) // above the surface, below the WebView
     }
+
+    /** Gap below the last subtitle line, as a fraction of the picture height (TV safe area included). */
+    private var subtitleBottom = 0.12f
+    private var lastCues: List<Cue> = emptyList()
 
     // LUMIO defaults until the web layer sends the viewer's settings: large text, a clear gap
     // above the bottom edge (TV safe area + breathing room), dark box behind the text.
@@ -195,9 +200,13 @@ class Media3Player(
      * [bottomFraction] includes the TV safe area; [textFraction] is relative to the view height.
      */
     fun setSubtitleStyle(textFraction: Float, bottomFraction: Float, background: Boolean) {
+        subtitleBottom = bottomFraction
+        // LUMIO's look wins over styles embedded in the file (ASS/SSA, styled VTT): the viewer's
+        // size, box and outline always apply. Position is handled per cue in placeCues().
+        subtitles.setApplyEmbeddedStyles(false)
         subtitles.setApplyEmbeddedFontSizes(false)
         subtitles.setFractionalTextSize(textFraction)
-        subtitles.setBottomPaddingFraction(bottomFraction)
+        subtitles.setBottomPaddingFraction(0f)
         subtitles.setStyle(
             CaptionStyleCompat(
                 Color.WHITE,
@@ -208,6 +217,37 @@ class Media3Player(
                 null,
             ),
         )
+        subtitles.setCues(placeCues(lastCues)) // a subtitle on screen moves at once
+    }
+
+    /**
+     * Puts bottom subtitles at LUMIO's distance from the bottom edge, whatever the file says.
+     * SRT/VTT cues without a position and ASS/SSA/embedded cues placed at the very bottom are
+     * all moved; cues deliberately placed higher (signs, top captions) keep their place.
+     * Picture-based subtitles (PGS/VobSub) are lifted the same way.
+     */
+    private fun placeCues(cues: List<Cue>): List<Cue> {
+        val lineAt = 1f - subtitleBottom
+        return cues.map { cue ->
+            if (cue.bitmap != null) {
+                val h = if (cue.bitmapHeight != Cue.DIMEN_UNSET) cue.bitmapHeight else 0f
+                val top = if (cue.line != Cue.DIMEN_UNSET && cue.lineType == Cue.LINE_TYPE_FRACTION) cue.line else 1f
+                val bottom = if (cue.lineAnchor == Cue.ANCHOR_TYPE_END) top else top + h
+                if (bottom > lineAt) cue.buildUpon().setLine(lineAt, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build() else cue
+            } else if (isBottomCue(cue)) {
+                cue.buildUpon().setLine(lineAt, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build()
+            } else cue
+        }
+    }
+
+    private fun isBottomCue(cue: Cue): Boolean = when {
+        cue.line == Cue.DIMEN_UNSET -> true
+        cue.lineType == Cue.LINE_TYPE_NUMBER -> cue.line < 0 // negative = counted from the bottom
+        cue.lineType == Cue.LINE_TYPE_FRACTION -> {
+            val bottom = if (cue.lineAnchor == Cue.ANCHOR_TYPE_START) cue.line + 0.08f else cue.line
+            bottom > 0.80f
+        }
+        else -> true
     }
 
     fun selectAudioTrack(id: String) {
@@ -229,6 +269,7 @@ class Media3Player(
             it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().clearOverrides().build()
         }
         current = null
+        lastCues = emptyList()
         subtitles.setCues(emptyList())
         surface.visibility = View.INVISIBLE
     }
@@ -293,7 +334,10 @@ class Media3Player(
         else listener?.onError(kind, message, kind != "unsupported-format")
     }
 
-    override fun onCues(cueGroup: CueGroup) = subtitles.setCues(cueGroup.cues)
+    override fun onCues(cueGroup: CueGroup) {
+        lastCues = cueGroup.cues
+        subtitles.setCues(placeCues(cueGroup.cues))
+    }
 
     override fun onTracksChanged(tracks: Tracks) {
         val list = JSONArray()

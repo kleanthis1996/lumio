@@ -118,7 +118,7 @@ each engine's own renderer (`engine.setSubtitleStyle`):
 
 | Engine | Mechanism | Verified |
 | --- | --- | --- |
-| Media3 | `SubtitleView.setBottomPaddingFraction`, `setFractionalTextSize`, `CaptionStyleCompat` (dark box, or white with a black outline); embedded font sizes ignored so the viewer's size wins; for embedded and external subtitles alike | Syntax-checked; to test on the box |
+| Media3 | Every cue is placed by LUMIO in `onCues`: bottom cues (SRT/VTT without a position, ASS/SSA and embedded cues at the very bottom, picture subtitles) are put at `1 − gap`, anchored at their last line. Cues placed higher (signs, top captions) keep their place. `SubtitleView` bottom padding is 0, so the gap isn't counted twice. Size via `setFractionalTextSize`; look via `CaptionStyleCompat` (dark box, or white with a black outline); styles embedded in the file are ignored so the viewer's settings win. A cue on screen moves at once | Syntax-checked; to test on the box. The first version relied on `setBottomPaddingFraction` alone, which the box showed has no effect on cues that carry their own position (typical of MKV/ASS subtitles) |
 | HTML `<video>` | WebVTT cue `line` (percentage, bottom-aligned, `snapToLines=false`) plus `::cue` size and look; the track is re-shown so a cue already on screen moves at once | Measured in Chrome: 11.8 % gap at Standard, 17.3 % at Higher; text height 6.2 % → 4.1 % |
 | Simulated | CSS variables from the same fractions | e2e |
 
