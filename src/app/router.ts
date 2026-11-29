@@ -9,7 +9,7 @@ import { createStore } from '../stores/createStore';
 export type Route =
   | { name: 'home' }
   | { name: 'onboarding' }
-  | { name: 'discover'; type?: string; genre?: string }
+  | { name: 'discover'; type?: string; genre?: string; mood?: string }
   | { name: 'ai'; q?: string }
   | { name: 'diagnostics' }
   | { name: 'movies' }
@@ -38,7 +38,7 @@ export function parsePath(path: string): Route {
     case 'onboarding':
       return { name: 'onboarding' };
     case 'discover':
-      return { name: 'discover', type: parts[1], genre: q.get('genre') ?? undefined };
+      return { name: 'discover', type: parts[1], genre: q.get('genre') ?? undefined, mood: q.get('mood') ?? undefined };
     case 'ai':
       return { name: 'ai', q: q.get('q') ?? undefined };
     case 'diagnostics':
@@ -69,7 +69,10 @@ const enc = encodeURIComponent;
 export const paths = {
   home: () => '/',
   onboarding: () => '/onboarding',
-  discover: (type?: string, genre?: string) => `${type ? `/discover/${enc(type)}` : '/discover'}${genre ? `?genre=${enc(genre)}` : ''}`,
+  discover: (type?: string, genre?: string, mood?: string) => {
+    const query = [genre ? `genre=${enc(genre)}` : '', mood ? `mood=${enc(mood)}` : ''].filter(Boolean).join('&');
+    return `${type ? `/discover/${enc(type)}` : '/discover'}${query ? `?${query}` : ''}`;
+  },
   ai: (q?: string) => (q ? `/ai?q=${enc(q)}` : '/ai'),
   diagnostics: () => '/diagnostics',
   movies: () => '/movies',

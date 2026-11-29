@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Toasts } from '../components/feedback/Feedback';
 import { DetailsScreen } from '../features/details/DetailsScreen';
-import { DiscoverScreen } from '../features/discover/DiscoverScreen';
+import { DiscoverHub } from '../features/discover/DiscoverHub';
 import { MoviesScreen, SeriesScreen } from '../features/discover/TypeScreens';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { LibraryScreen } from '../features/library/LibraryScreen';
@@ -46,7 +46,8 @@ function screenKey(route: Route): string {
     case 'player':
       return `player:${route.id}:${route.videoId}:${route.source ?? ''}`;
     case 'discover':
-      return `discover:${route.type ?? ''}:${route.genre ?? ''}`;
+      // The Movies/Series filter changes the address but keeps the screen (and focus) in place.
+      return `discover:${route.genre ?? ''}:${route.mood ?? ''}`;
     default:
       return route.name;
   }
@@ -57,7 +58,7 @@ function renderScreen(route: Route) {
     case 'home':
       return <HomeScreen />;
     case 'discover':
-      return <DiscoverScreen title={t('nav.discover')} initialType={route.type} initialGenre={route.genre} />;
+      return <DiscoverHub type={route.type} genre={route.genre} mood={route.mood} />;
     case 'ai':
       return <AiScreen initialQuery={route.q} />;
     case 'diagnostics':

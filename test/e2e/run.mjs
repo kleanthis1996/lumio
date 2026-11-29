@@ -196,6 +196,20 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok(await page.isVisible('text=Available in Advanced mode'));
   });
 
+  it('discover: pick a mood, see its best titles, Back returns to the moods', async () => {
+    await goto('/discover', 1200);
+    assert.ok(await page.isVisible('text=What are you in the mood for?'));
+    await waitForFocus((id) => id?.startsWith('mood:'));
+    const mood = await focusedId();
+    await press('Enter');
+    await waitForFocus((id) => id?.startsWith('discover-result:'));
+    assert.match(await page.evaluate(() => location.hash), /mood=/);
+    const ratings = await page.evaluate(() => [...document.querySelectorAll('.poster-grid .card__rating')].map((r) => Number.parseFloat(r.textContent)));
+    assert.deepEqual(ratings, [...ratings].sort((a, b) => b - a), 'highest rated first');
+    await press('Escape');
+    assert.equal(await waitForFocus((id) => id === mood), mood, 'focus back on the chosen mood');
+  });
+
   it('search groups results by type; Down from the last row stays in content', async () => {
     await goto('/search');
     await waitForFocus((id) => id === 'search-input');

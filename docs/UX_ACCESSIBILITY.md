@@ -12,6 +12,15 @@
 | Plain errors: “This can’t be played right now” + Try again / Back | HTTP codes, addon errors (Advanced only) |
 | Settings: Language · Subtitles · Display · Experience level · About | Source, playback, addon, account, diagnostics, storage, PIN, developer |
 
+**Discover** is built for "I don't know what to watch":
+- one question ("What are you in the mood for?") answered with large mood tiles, such as Something funny, Action & thrills or With the kids;
+- a single Movies / Series choice;
+- a **Surprise me** button that opens a well-rated title not yet watched;
+- two ready-made rows: Highly rated and New releases;
+- a shortcut to LUMIO AI.
+
+Only moods the installed catalogs can serve are shown. A mood opens its matches, best rated first, and the mood is part of the address, so Back returns to the tile. The full catalog filters (collection, genre, sort, text filter) remain in Movies and Series.
+
 Onboarding has two screens:
 1. **Language:** the device language is suggested and pre-focused, and the title is shown in both languages.
 2. **Stremio account:** a QR code to scan with the phone, or e-mail and password; then a review of the account's addons and **Continue**, which goes straight to Home with the user's own catalogs. The alternatives are **Try with demo content** and **Continue without an account**.
