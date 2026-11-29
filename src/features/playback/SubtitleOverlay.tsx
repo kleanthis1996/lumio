@@ -25,8 +25,10 @@ export function SubtitleOverlay({
   textFraction: number;
 }) {
   const [text, setText] = useState<string | null>(null);
+  // The clock restarts only when the engine reports a new position (or play/pause), not on every
+  // re-render — otherwise unrelated updates would hold the subtitles back.
   const clock = useRef({ position, at: performance.now(), playing });
-  clock.current = { position, at: performance.now(), playing };
+  if (clock.current.position !== position || clock.current.playing !== playing) clock.current = { position, at: performance.now(), playing };
 
   useEffect(() => {
     const tick = () => {

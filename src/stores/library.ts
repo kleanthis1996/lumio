@@ -44,7 +44,22 @@ interface LibraryState {
   continueWatching: ContinueEntry[];
   /** Audio language the viewer picked by hand, per title (ISO 639-1). Respected while available. */
   audioChoice: Record<string, string>;
+  /**
+   * Subtitles per video and source: the file the viewer kept (by hash, never the address) with
+   * its timing correction, and files found out of time — so resuming shows the same, in time.
+   */
+  subtitleMemory: Record<string, SubtitleMemory>;
 }
+
+export interface SubtitleMemory {
+  /** Source (candidate id) the memory belongs to: timing depends on the exact release. */
+  cand: string;
+  good?: { h: string; offset: number };
+  bad: string[];
+  at: number;
+}
+
+const MAX_SUBTITLE_MEMORY = 300;
 
 export const WATCHED_THRESHOLD = 0.92;
 const MAX_PROGRESS_ENTRIES = 500;
@@ -52,7 +67,7 @@ const MAX_CONTINUE = 40;
 const MAX_AUDIO_CHOICES = 200;
 
 export const libraryStore = createStore<LibraryState>(
-  { list: [], progress: {}, watched: {}, continueWatching: [], audioChoice: {} },
+  { list: [], progress: {}, watched: {}, continueWatching: [], audioChoice: {}, subtitleMemory: {} },
   {
     persist: {
       key: 'library',
@@ -76,7 +91,16 @@ export const libraryStore = createStore<LibraryState>(
           : [];
         const audioChoice: Record<string, string> = {};
         if (is.record(raw.audioChoice)) for (const [k, v] of Object.entries(raw.audioChoice)) if (is.string(v) && /^[a-z]{2,3}(:(commentary|description))?$/.test(v)) audioChoice[k] = v;
-        return { list, progress, watched, continueWatching, audioChoice };
+        const subtitleMemory: Record<string, SubtitleMemory> = {};
+        if (is.record(raw.subtitleMemory)) {
+          for (const [k, v] of Object.entries(raw.subtitleMemory)) {
+            if (!is.record(v) || !is.string(v.cand) || !is.number(v.at)) continue;
+            const good = is.record(v.good) && is.string(v.good.h) && is.number(v.good.offset) && Math.abs(v.good.offset) <= 600 ? { h: v.good.h, offset: v.good.offset } : undefined;
+            const bad = is.array(v.bad) ? v.bad.filter(is.string).slice(-20) : [];
+            subtitleMemory[k] = { cand: v.cand, good, bad, at: v.at };
+          }
+        }
+        return { list, progress, watched, continueWatching, audioChoice, subtitleMemory };
       },
     },
   },
@@ -100,6 +124,12 @@ function prune<T>(record: Record<string, T & { updatedAt: number }>, max: number
   const entries = Object.entries(record);
   if (entries.length <= max) return record;
   return Object.fromEntries(entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, max));
+}
+
+function trimMemory(m: Record<string, SubtitleMemory>): Record<string, SubtitleMemory> {
+  const entries = Object.entries(m);
+  if (entries.length <= MAX_SUBTITLE_MEMORY) return m;
+  return Object.fromEntries(entries.sort((a, b) => b[1].at - a[1].at).slice(0, MAX_SUBTITLE_MEMORY));
 }
 
 export const libraryActions = {
@@ -187,6 +217,25 @@ export const libraryActions = {
     });
   },
 
+  /** The subtitle file being shown for this video and source, with its timing correction. */
+  rememberSubtitle(videoId: string, cand: string, h: string, offset: number) {
+    libraryStore.setState((s) => {
+      const prev = s.subtitleMemory[videoId];
+      const entry: SubtitleMemory = { cand, good: { h, offset }, bad: prev?.cand === cand ? prev.bad.filter((b) => b !== h) : [], at: Date.now() };
+      return { subtitleMemory: trimMemory({ ...s.subtitleMemory, [videoId]: entry }) };
+    });
+  },
+
+  /** A subtitle file the viewer found out of time ("Try others"): not chosen again for this source. */
+  rejectSubtitle(videoId: string, cand: string, h: string) {
+    libraryStore.setState((s) => {
+      const prev = s.subtitleMemory[videoId];
+      const same = prev?.cand === cand;
+      const entry: SubtitleMemory = { cand, good: same && prev.good?.h !== h ? prev.good : undefined, bad: [...(same ? prev.bad : []), h].slice(-20), at: Date.now() };
+      return { subtitleMemory: trimMemory({ ...s.subtitleMemory, [videoId]: entry }) };
+    });
+  },
+
   removeFromContinue(metaId: string) {
     libraryStore.setState((s) => ({ continueWatching: s.continueWatching.filter((c) => c.metaId !== metaId) }));
   },
@@ -203,7 +252,7 @@ export const libraryActions = {
   },
 
   clear() {
-    libraryStore.setState({ list: [], progress: {}, watched: {}, continueWatching: [] });
+    libraryStore.setState({ list: [], progress: {}, watched: {}, continueWatching: [], subtitleMemory: {} });
   },
 };
 

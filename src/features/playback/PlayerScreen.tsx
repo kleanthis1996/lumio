@@ -9,6 +9,7 @@ import { useActiveAddons, useMeta } from '../../hooks/useCatalog';
 import { languageLabel, useT } from '../../i18n';
 import { fetchSubtitles } from '../../integrations/stremio/subtitles/subtitles';
 import { expectedContent } from '../../playback/content';
+import { shortHash } from '../../utils/hash';
 import type { Cue } from '../../playback/subtitles/cues';
 import { assessTiming, findFittingSubtitle, loadCues, rankSubtitles, scaleCues } from '../../playback/subtitles/discovery';
 import { SubtitleOverlay } from './SubtitleOverlay';
@@ -271,7 +272,11 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
       }
       setSubSearching(true);
       try {
-        const found = await findFittingSubtitle(ranked, playerStore.getState().engine.duration, { skip: mode === 'retry' ? triedSubs.current : undefined, limit: mode === 'retry' ? 4 : 5 });
+        // Files the viewer already found out of time for this video and source are skipped.
+        const memory = libraryStore.getState().subtitleMemory[videoId];
+        const bad = memory && memory.cand === current?.id ? new Set(memory.bad) : null;
+        const skip = new Set([...(mode === 'retry' ? triedSubs.current : []), ...(bad ? ranked.filter((s) => bad.has(shortHash(s.url))).map((s) => s.url) : [])]);
+        const found = await findFittingSubtitle(ranked, playerStore.getState().engine.duration, { skip, limit: mode === 'retry' ? 4 : 5 });
         if (found) {
           triedSubs.current.add(found.sub.url);
           setSubtitle(found.sub);
@@ -284,7 +289,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
         setSubSearching(false);
       }
     },
-    [subtitles, embeddedUrls, current, t, tr],
+    [subtitles, embeddedUrls, current, t, tr, videoId],
   );
   /** A subtitle language picked in the panel: the best-fitting file of that language is found for you. */
   const pickSubtitleLanguage = (lang: string) => {
@@ -308,7 +313,9 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
       setSubtitle(null);
       return;
     }
-    const wanted = wantedSubtitleLanguage(subPrefs.language, tr.locale, current?.quality.languages ?? []);
+    // After a change of source, keep the language that was showing.
+    const wanted = keepSubLang.current ?? wantedSubtitleLanguage(subPrefs.language, tr.locale, current?.quality.languages ?? []);
+    keepSubLang.current = null;
     if (state.simulated) {
       // Demo: nothing to download; the simulated cue shows which subtitle would be used.
       const choice = pickSubtitle(subtitles, wanted);
@@ -321,17 +328,42 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
       setSubtitle(null);
       return;
     }
+    // Resuming (Continue watching) or reopening: the same file, with the same timing correction,
+    // that was showing for this video and source last time — not a new search.
+    const memory = libraryStore.getState().subtitleMemory[videoId];
+    const kept = memory?.good && memory.cand === current?.id ? subtitles.find((s) => shortHash(s.url) === memory.good!.h && toIso1(s.lang) === wanted) : undefined;
+    if (kept) {
+      setSubtitle(kept);
+      setSubOffset(memory!.good!.offset);
+      return;
+    }
     void discover(wanted, 'auto');
   }, [session.phase, addonSubs.isLoading, subtitles, subPrefs.language, tr, t, current, state.simulated, durationKnown, discover]);
+  // Another source (Smart Play recovery or a lighter version): subtitles are timed per release,
+  // so the choice is made again for the new one, in the same language.
+  const keepSubLang = useRef<string | null>(null);
+  const lastCandidate = useRef<string | undefined>(undefined);
   useEffect(() => {
     triedSubs.current = new Set();
     setSubOffset(0);
+    if (lastCandidate.current && current?.id && lastCandidate.current !== current.id && subtitle) {
+      keepSubLang.current = toIso1(subtitle.lang);
+      autoSubDone.current = false;
+    }
+    lastCandidate.current = current?.id;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a change of source
   }, [current?.id]);
+
 
   // A subtitle picked by hand (or the one found above): loaded into LUMIO's own renderer. Only if
   // the file can't be read here does the engine's renderer get the address instead.
   const [loadedCues, setLoadedCues] = useState<{ url: string; cues: Cue[]; corrected: boolean } | null>(null);
   const [subOffset, setSubOffset] = useState(0);
+  // Whatever is showing (found, picked, corrected) is remembered for this video and source.
+  useEffect(() => {
+    if (state.simulated || !subtitle || !current?.id) return;
+    libraryActions.rememberSubtitle(videoId, current.id, shortHash(subtitle.url), subOffset);
+  }, [subtitle, subOffset, current?.id, videoId, state.simulated]);
   const nativeSub = useRef<string | null>(null);
   useEffect(() => {
     if (state.simulated) return;
@@ -897,6 +929,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
                         disabled={subSearching}
                         onClick={() => {
                           triedSubs.current.add(subtitle.url);
+                          if (current?.id) libraryActions.rejectSubtitle(videoId, current.id, shortHash(subtitle.url));
                           setSubOffset(0);
                           void discover(toIso1(subtitle.lang), 'retry');
                         }}
