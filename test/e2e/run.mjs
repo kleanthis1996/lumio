@@ -87,6 +87,8 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await wait(900);
     assert.equal(await page.getAttribute('[data-testid="startup-intro"]', 'data-kind'), 'video', 'the approved intro film plays');
     assert.ok(await page.evaluate(() => document.querySelector('.startup-intro__video').currentTime > 0.2), 'the film is running');
+    // TVs draw video on their own plane: the element itself must not be transformed or faded.
+    assert.deepEqual(await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('.startup-intro__video')); return [cs.transform, cs.opacity]; }), ['none', '1']);
     await page.keyboard.press('Escape');
     await introGone();
     assert.equal(await page.evaluate(() => location.hash.includes('onboarding') || location.hash === ''), true, 'the skip key did nothing else');

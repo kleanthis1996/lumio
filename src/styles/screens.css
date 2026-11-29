@@ -21,20 +21,24 @@
   background: #000;
 }
 
+/* No transform, opacity or background on the <video> itself: TVs (LG webOS) draw video on a
+   separate plane and show black when the element is transformed or faded. */
 .startup-intro__video {
   position: absolute;
-  left: 50%;
-  top: 50%;
   height: 52vh;
   width: calc(52vh * 768 / 704);
-  transform: translate(-50%, -50%);
+  left: calc(50% - 26vh * 768 / 704);
+  top: 24vh;
   object-fit: contain;
-  background: #000;
-  opacity: 0;
 }
 
-.startup-intro__video.is-playing {
+/* Black cover above the film until it plays, and again over its last half second. */
+.startup-intro__cover {
+  position: absolute;
+  inset: 0;
+  background: #000;
   opacity: 1;
+  transition: opacity 250ms linear;
 }
 
 /* ---------------------------------------------------------------- splash & onboarding */

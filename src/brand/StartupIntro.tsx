@@ -73,6 +73,7 @@ export function introProblem(): { reason: string; platform: string; mp4: string 
 function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: boolean; onDone: () => void; onFail: () => void }) {
   const root = useRef<HTMLDivElement | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
+  const coverRef = useRef<HTMLDivElement | null>(null);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   const failRef = useRef(onFail);
@@ -95,6 +96,9 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
       if (finished || started) return;
       finished = true;
       cleanup();
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
       recordIntroProblem(reason, v);
       failRef.current();
     };
@@ -104,16 +108,24 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
       e.stopImmediatePropagation();
       finish();
     };
-    // Fade the whole overlay out over the film's last half second, revealing the app.
+    // TV video is drawn on its own plane behind the page: the <video> element itself is never
+    // faded, moved or scaled (that turns it black on LG webOS). A black cover above it fades
+    // in and out instead.
+    const cover = coverRef.current;
     const onTime = () => {
       const left = (v.duration || 0) - v.currentTime;
-      if (root.current && Number.isFinite(left)) root.current.style.opacity = String(Math.max(0, Math.min(1, left / 0.5)));
+      if (cover && Number.isFinite(left) && left < 0.6) cover.style.opacity = String(Math.min(1, Math.max(0, 1 - left / 0.5)));
     };
+    let safety: ReturnType<typeof setTimeout> | undefined;
     const onPlaying = () => {
       started = true;
       clearTimeout(timer);
-      v.classList.add('is-playing');
+      if (cover) cover.style.opacity = '0';
       clearIntroProblem();
+      // Never wait on the "ended" event alone: some TVs do not send it.
+      clearTimeout(safety);
+      const remaining = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - v.currentTime : 6;
+      safety = setTimeout(finish, (remaining + 1.5) * 1000);
     };
     // Some TVs refuse play() until the media pipeline has data: try again (muted) once it can play.
     let retried = false;
@@ -123,9 +135,13 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
       v.muted = true;
       v.play().catch((e: unknown) => fail(`play refused after loading: ${errorName(e)}`));
     };
+    // Whatever the TV reports (or doesn't), the app appears after this long.
+    const cap = setTimeout(() => (started ? finish() : fail('no end after 12 s')), 12_000);
     const timer = setTimeout(() => fail(`timeout (readyState ${v.readyState}, networkState ${v.networkState})`), VIDEO_START_TIMEOUT_MS);
     const cleanup = () => {
       clearTimeout(timer);
+      clearTimeout(safety);
+      clearTimeout(cap);
       window.removeEventListener('keydown', skip, true);
       v.removeEventListener('playing', onPlaying);
       v.removeEventListener('timeupdate', onTime);
@@ -164,6 +180,7 @@ function VideoIntro({ mode, sound, onDone, onFail }: { mode: IntroMode; sound: b
         controls={false}
         aria-hidden="true"
       />
+      <div ref={coverRef} className="startup-intro__cover" aria-hidden="true" />
     </div>
   );
 }

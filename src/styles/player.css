@@ -24,7 +24,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #000;
+  /* No background/transform/opacity on the video: TVs draw it on their own video plane. */
 }
 
 .player__art {
