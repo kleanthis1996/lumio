@@ -9,11 +9,17 @@ import vm from 'node:vm';
  * no timers. This builds it and runs it in an empty context, as JavaScriptCore would.
  */
 describe('LUMIO core bundle (for iOS, JavaScriptCore)', () => {
+  // Read the iOS app's copy before the build below refreshes it.
+  const iosCopy = readFileSync('ios/LUMIO/Core/lumio-core.js', 'utf8');
   execFileSync(process.execPath, ['scripts/build-core.mjs'], { stdio: 'pipe' });
   const code = readFileSync('dist-core/lumio-core.js', 'utf8');
   const sandbox: Record<string, unknown> = {};
   vm.runInNewContext(code, sandbox);
   const core = sandbox.LumioCore as Record<string, (...a: unknown[]) => unknown> & { CORE_VERSION: number };
+
+  it('the copy inside the iOS app is the current build', () => {
+    assert.equal(iosCopy, code, 'run npm run build:core and commit ios/LUMIO/Core/lumio-core.js');
+  });
 
   it('loads with no browser globals and exposes the shared rules', () => {
     assert.equal(core.CORE_VERSION, 1);
@@ -34,5 +40,27 @@ describe('LUMIO core bundle (for iOS, JavaScriptCore)', () => {
     const cues = core.parseSubtitles('1\n00:00:01,000 --> 00:00:02,000\n<i>Hi</i>\n') as { text: string }[];
     assert.equal(cues[0].text, 'Hi');
     assert.equal((core.checkContent({ label: 'x', detail: '', filename: 'Movie.2020.Making.Of.mkv' }) as { exclude?: { code: string } }).exclude?.code, 'not-main-content');
+  });
+  it('plans iPhone/iPad sources: only what Apple\'s player opens, the right film first', () => {
+    const raw = {
+      streams: [
+        { url: 'magnet:?xt=urn:btih:' + 'a'.repeat(40), name: 'Torrent 4K' },
+        { url: 'https://cdn.example/Film.2020.2160p.HEVC.mkv', name: '4K', behaviorHints: { filename: 'Film.2020.2160p.HEVC.mkv' } },
+        { url: 'https://cdn.example/Film.2020.Commentary.1080p.mp4', name: 'Commentary 1080p' },
+        { url: 'https://cdn.example/Film.2020.720p.mp4', name: '720p' },
+        { url: 'https://cdn.example/Film.2020.1080p.x264.mp4', name: '1080p' },
+        { name: 'nothing playable' },
+      ],
+    };
+    const out = JSON.parse(core.planSources(JSON.stringify({ results: [{ addonId: 'a', addonName: 'Addon', raw }], meta: { name: 'Film', year: 2020, type: 'movie' }, video: null, preferredAudio: 'en', now: 1 })) as string) as {
+      order: { url: string; resolution: number | null }[];
+      total: number;
+      skipped: Record<string, number>;
+    };
+    assert.equal(out.order[0].url, 'https://cdn.example/Film.2020.1080p.x264.mp4');
+    assert.ok(!out.order.some((o) => /mkv|magnet/.test(o.url)), 'no MKV or torrent for Apple\'s player');
+    assert.ok(out.order.findIndex((o) => /Commentary/.test(o.url)) > out.order.findIndex((o) => /720p/.test(o.url)), 'commentary last');
+    assert.equal(out.total, 5);
+    assert.equal(JSON.parse(core.planSources('not json') as string).order.length, 0);
   });
 });

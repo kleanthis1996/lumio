@@ -1,0 +1,254 @@
+import AVFoundation
+import AVKit
+import SwiftUI
+
+/// Smart Play on iPhone and iPad: asks the addons, lets the shared rules choose (lumio-core.js),
+/// and tries the best sources one after another with Apple's player until one plays.
+@MainActor
+final class PlaybackController: ObservableObject {
+    enum Status: Equatable {
+        case preparing
+        case trying
+        case playing
+        case failed(String)
+    }
+
+    @Published private(set) var status: Status = .preparing
+    let player = AVPlayer()
+
+    let meta: MetaDetail
+    let video: Video?
+    private let model: AppModel
+    private var sources: [LumioCore.Source] = []
+    private var attempt = 0
+    private var startPosition: Double
+    private var statusObservation: NSKeyValueObservation?
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var watchdog: Task<Void, Never>?
+    private var lastSaved: Double = 0
+    private static let maxAttempts = 5
+
+    init(meta: MetaDetail, video: Video?, startPosition: Double, model: AppModel) {
+        self.meta = meta
+        self.video = video
+        self.startPosition = startPosition
+        self.model = model
+    }
+
+    var title: String {
+        guard let video, let s = video.season, let e = video.episode else { return meta.name }
+        return "\(meta.name) · \(s)×\(e)"
+    }
+
+    func start() async {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        status = .preparing
+        let replies = await AddonClient.streams(addons: model.addons, type: meta.type, videoId: video?.id ?? meta.id)
+        if replies.allSatisfy({ $0.raw == nil }) {
+            status = .failed(replies.isEmpty ? tr("player.noSources") : tr("player.addonsFailed"))
+            return
+        }
+        let plan = LumioCore.shared.planSources(replies: replies, meta: meta, video: video, preferredAudio: model.settings.audioLanguage)
+        sources = plan.sources
+        guard !sources.isEmpty else {
+            let mkv = (plan.skipped["unsupported-container"] ?? 0) > 0
+            status = .failed(mkv ? tr("player.noSourcesMkv") : tr("player.noSources"))
+            return
+        }
+        attempt = 0
+        observeTime()
+        play(sources[0])
+    }
+
+    private func play(_ source: LumioCore.Source) {
+        watchdog?.cancel()
+        statusObservation = nil
+        let item = AVPlayerItem(url: source.url)
+        item.preferredForwardBufferDuration = 0
+        statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            Task { @MainActor in self?.itemStatusChanged(item) }
+        }
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.save(final: true) }
+        }
+        player.replaceCurrentItem(with: item)
+        // A source that hasn't started after 25 seconds is skipped.
+        watchdog = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 25_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self, self.status != .playing else { return }
+                self.next()
+            }
+        }
+    }
+
+    private func itemStatusChanged(_ item: AVPlayerItem) {
+        guard item === player.currentItem else { return }
+        switch item.status {
+        case .readyToPlay:
+            guard status != .playing else { return }
+            watchdog?.cancel()
+            status = .playing
+            if startPosition > 5 {
+                player.seek(to: CMTime(seconds: startPosition, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+            player.play()
+            Task { await chooseAudio(item) }
+        case .failed:
+            next()
+        default:
+            break
+        }
+    }
+
+    /// Another source: the same position, the next best version.
+    private func next() {
+        attempt += 1
+        guard attempt < min(sources.count, Self.maxAttempts) else {
+            player.replaceCurrentItem(with: nil)
+            status = .failed(tr("player.failed"))
+            return
+        }
+        status = .trying
+        play(sources[attempt])
+    }
+
+    /// Audio as on the TVs: Greek when the viewer chose Greek, otherwise the original language
+    /// (when the metadata states it), then English; never a commentary track by choice.
+    private func chooseAudio(_ item: AVPlayerItem) async {
+        guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return }
+        var wanted: [String] = []
+        if model.settings.audioLanguage == "el" { wanted.append("el") }
+        if let original = LumioCore.shared.originalLanguage(meta.language) { wanted.append(original) }
+        wanted.append("en")
+        let regular = group.options.filter { option in
+            let name = option.displayName.lowercased()
+            return !name.contains("commentary") && !name.contains("σχόλια") && !option.hasMediaCharacteristic(.describesVideoForAccessibility)
+        }
+        for code in wanted {
+            if let option = regular.first(where: { ($0.extendedLanguageTag ?? $0.locale?.identifier ?? "").lowercased().hasPrefix(code) }) {
+                item.select(option, in: group)
+                return
+            }
+        }
+        if let current = item.currentMediaSelection.selectedMediaOption(in: group), !regular.contains(current), let first = regular.first {
+            item.select(first, in: group)
+        }
+    }
+
+    private func observeTime() {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 15, preferredTimescale: 1), queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.save(final: false) }
+        }
+    }
+
+    /// The next episode, for Continue Watching after this one ends (specials skipped).
+    private var nextVideo: Video? {
+        guard let video, let i = meta.videos.firstIndex(of: video) else { return nil }
+        return meta.videos[(i + 1)...].first { ($0.season ?? 0) > 0 }
+    }
+
+    func save(final: Bool) {
+        guard status == .playing, let item = player.currentItem else { return }
+        let position = player.currentTime().seconds
+        let duration = item.duration.seconds
+        guard position.isFinite, duration.isFinite, duration > 0 else { return }
+        if !final && abs(position - lastSaved) < 5 { return }
+        lastSaved = position
+        model.recordProgress(meta: meta.preview, video: video, next: nextVideo, position: final && position >= duration - 1 ? duration : position, duration: duration)
+    }
+
+    func stop() {
+        save(final: true)
+        watchdog?.cancel()
+        player.pause()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
+        statusObservation = nil
+        player.replaceCurrentItem(with: nil)
+    }
+}
+
+/// Apple's player with its standard controls (audio and subtitle menu included).
+struct SystemPlayer: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let vc = AVPlayerViewController()
+        vc.player = player
+        vc.allowsPictureInPicturePlayback = false
+        vc.canStartPictureInPictureAutomaticallyFromInline = false
+        return vc
+    }
+
+    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {}
+}
+
+struct PlayerScreen: View {
+    @StateObject var controller: PlaybackController
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Button {
+                    controller.stop()
+                    dismiss()
+                } label: {
+                    Label(tr("common.close"), systemImage: "xmark")
+                        .font(.title3.weight(.semibold))
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 48)
+                        .background(Theme.indigo, in: Capsule())
+                }
+                .foregroundStyle(Theme.text)
+                Text(controller.title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Color.black)
+
+            ZStack {
+                Color.black
+                SystemPlayer(player: controller.player)
+                    .opacity(controller.status == .playing ? 1 : 0)
+                switch controller.status {
+                case .preparing, .trying:
+                    VStack(spacing: 16) {
+                        ProgressView().scaleEffect(1.6).tint(Theme.text)
+                        Text(controller.status == .trying ? tr("player.trying") : tr("player.preparing"))
+                            .font(.title3)
+                            .foregroundStyle(Theme.text)
+                    }
+                case .failed(let message):
+                    VStack(spacing: 20) {
+                        Image(systemName: "exclamationmark.circle").font(.system(size: 48)).foregroundStyle(Theme.warm)
+                        Text(message).font(.title3).foregroundStyle(Theme.text).multilineTextAlignment(.center).padding(.horizontal, 32)
+                        Button(tr("common.close")) {
+                            controller.stop()
+                            dismiss()
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
+                case .playing:
+                    EmptyView()
+                }
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .task { await controller.start() }
+        .onDisappear { controller.stop() }
+        .statusBarHidden(true)
+    }
+}

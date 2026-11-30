@@ -18,3 +18,4 @@ export { CloudClient, CloudError } from '../cloud/client';
 
 /** Bumped when a rule changes in a way another app must know about. */
 export const CORE_VERSION = 1;
+export { IOS_AVPLAYER_CAPS, planSources } from './ios';
