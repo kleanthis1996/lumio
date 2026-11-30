@@ -1,5 +1,3 @@
-cd ~/Documents/lumio
-cat > src/config/cloud.ts <<'EOF'
 /**
  * LUMIO cloud project (Supabase). Both values are public by design: the publishable (anon) key
  * only lets a client talk to the project, and row-level security decides what each signed-in
@@ -12,5 +10,3 @@ export const CLOUD_CONFIG = {
 };
 
 export const cloudConfigured = () => /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(CLOUD_CONFIG.url) && CLOUD_CONFIG.anonKey.length > 20;
-EOF
-git diff --stat
