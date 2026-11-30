@@ -31,6 +31,7 @@ import { sessionActions, sessionStore } from '../../stores/session';
 import { perfActions, perfStore } from '../../stores/performance';
 import type { PerfMode } from '../../performance/budget';
 import { toast } from '../../stores/ui';
+import { cloudEnabled, cloudStore, signOutOfCloud, syncNow } from '../../stores/cloud';
 import { formatBytes } from '../../utils/format';
 import { clearRecentSearches } from '../search/SearchScreen';
 
@@ -438,6 +439,47 @@ function AddonsLinkSection() {
   );
 }
 
+/** LUMIO account (cloud): shown only when the cloud is set up. */
+function CloudSection() {
+  const { t, locale } = useT();
+  const signedIn = cloudStore.use((s) => !!s.session);
+  const profile = cloudStore.use((s) => s.profile);
+  const syncing = cloudStore.use((s) => s.syncing);
+  const lastError = cloudStore.use((s) => s.lastError);
+  const last = cloudStore.use((s) => (s.profile ? s.lastSync[s.profile.id] : 0));
+  if (!cloudEnabled()) return null;
+  return (
+    <Group title={t('cloud.title')} description={t('cloud.hint')}>
+      {signedIn ? (
+        <>
+          <div className="info-card">
+            <Icon name="user" size="1.75rem" />
+            <div>
+              <strong>{profile ? t('cloud.signedIn', { profile: profile.name }) : t('cloud.signedInNoProfile')}</strong>
+              <p>{syncing ? t('cloud.syncing') : lastError ? t('cloud.error') : last ? t('cloud.lastSync', { time: new Date(last).toLocaleString(locale === 'el' ? 'el-GR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) }) : t('cloud.never')}</p>
+            </div>
+          </div>
+          <div className="settings-actions" data-nav-row="settings-cloud">
+            <Button variant="primary" icon="user" navId="settings-cloud:profiles" onClick={() => navigate(paths.profiles())}>
+              {t('cloud.switchProfile')}
+            </Button>
+            {profile ? (
+              <Button icon="refresh" navId="settings-cloud:sync" disabled={syncing} onClick={() => void syncNow()}>
+                {t('cloud.syncNow')}
+              </Button>
+            ) : null}
+            <Button navId="settings-cloud:signout" onClick={() => signOutOfCloud()}>
+              {t('cloud.signOut')}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="setting-static">{t('cloud.signInHint')}</p>
+      )}
+    </Group>
+  );
+}
+
 function AccountSection() {
   const { t, locale } = useT();
   const account = sessionStore.use((s) => s.account);
@@ -468,6 +510,8 @@ function AccountSection() {
               resourceCache.invalidate();
               setOpen(false);
               toast(t('account.imported', { count: n }), 'success');
+              // Signed in to the LUMIO cloud too: choose who is watching.
+              if (r.cloudSignedIn) navigate(paths.profiles());
             }}
             extraActions={
               <Button size="lg" navId="settings-account:cancel" onClick={() => setOpen(false)}>
@@ -647,7 +691,12 @@ const RENDER: Record<string, () => ReactNode> = {
   sources: () => <SourcesSection />,
   playback: () => <PlaybackSection />,
   addons: () => <AddonsLinkSection />,
-  account: () => <AccountSection />,
+  account: () => (
+    <>
+      <CloudSection />
+      <AccountSection />
+    </>
+  ),
   diagnostics: () => <DiagnosticsLinkSection />,
   storage: () => <StorageSection />,
   security: () => <SecuritySection />,

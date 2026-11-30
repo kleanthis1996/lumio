@@ -52,9 +52,18 @@ end $$;
 
 -- 5. A time far in the future is clamped, so it cannot block later changes.
 do $$ declare t timestamptz; begin
-  perform public.upsert_library('[{"profile_id":"10000000-0000-0000-0000-000000000001","meta_id":"tt2","type":"movie","name":"X","in_list":true,"updated_at":"2099-01-01T00:00:00Z"}]');
+  perform public.upsert_library('[{"profile_id":"10000000-0000-0000-0000-000000000001","kind":"list","meta_id":"tt2","type":"movie","name":"X","updated_at":"2099-01-01T00:00:00Z"}]');
   select updated_at into t from public.library_items where meta_id = 'tt2';
   if t > now() + interval '6 minutes' then raise exception '5: future time not clamped'; end if;
+end $$;
+
+-- 5b. My List and Continue Watching of one title are separate rows: changing one keeps the other.
+do $$ declare n int; begin
+  n := public.upsert_library('[{"profile_id":"10000000-0000-0000-0000-000000000001","kind":"list","meta_id":"tt3","type":"movie","name":"Y","updated_at":"2020-01-01T10:00:00Z"},{"profile_id":"10000000-0000-0000-0000-000000000001","kind":"continue","meta_id":"tt3","type":"movie","name":"Y","extra":{"videoId":"tt3"},"updated_at":"2020-01-01T09:00:00Z"}]');
+  if n <> 2 then raise exception '5b: both kinds not stored (%)', n; end if;
+  n := public.upsert_library('[{"profile_id":"10000000-0000-0000-0000-000000000001","kind":"continue","meta_id":"tt3","type":"movie","name":"Y","removed":true,"updated_at":"2020-01-01T11:00:00Z"}]');
+  if (select removed from public.library_items where meta_id = 'tt3' and kind = 'list') then raise exception '5b: list row changed by a continue change'; end if;
+  if not (select removed from public.library_items where meta_id = 'tt3' and kind = 'continue') then raise exception '5b: continue removal not stored'; end if;
 end $$;
 
 -- 6. Preferences: newest wins.

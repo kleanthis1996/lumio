@@ -11,8 +11,9 @@ import { callStremio, defaultTransport, LINK_CODE, StremioApiError, type ApiTran
  * addons (`addonCollectionGet`), signs out again, and returns the addons after validating every
  * manifest and URL exactly like a manually added addon.
  *
- * What it deliberately does not do (yet): keep a session. The session key is used only inside
- * `importAddonCollection` and is then revoked with `logout`. Nothing secret is stored on the
+ * What it deliberately does not do: keep a session. The session key is used only inside
+ * `importAddonCollection` (and, when the LUMIO cloud is on, once to sign in to it) and is then
+ * revoked with `logout`. Nothing secret is stored on the
  * device — a later update asks for the password again. Library and watch-progress sync are not
  * implemented. See docs/STREMIO_INTEGRATION.md and docs/SECURITY.md.
  */
@@ -33,6 +34,17 @@ export interface ImportResult {
   addons: ImportedAddon[];
   /** Addons in the account that LUMIO cannot use (invalid, local-only or unsupported). */
   skipped: { name: string; reason: 'local' | 'invalid' }[];
+  /** True when this sign-in also signed the device in to the LUMIO cloud (profiles and sync). */
+  cloudSignedIn?: boolean;
+}
+
+/**
+ * Called with the Stremio session key while it is still valid, before LUMIO logs it out: the
+ * LUMIO cloud uses it once to confirm the account (src/stores/cloud.ts). The key is never stored.
+ */
+let sessionHook: ((authKey: string) => Promise<boolean>) | null = null;
+export function setStremioSessionHook(hook: typeof sessionHook) {
+  sessionHook = hook;
 }
 
 /** Stremio's built-in local addon talks to the desktop streaming server; it cannot work on a TV. */
@@ -71,7 +83,9 @@ export function parseAddonCollection(result: unknown): Omit<ImportResult, 'email
 async function importWithAuthKey(transport: ApiTransport, authKey: string, email: string, signal?: AbortSignal): Promise<ImportResult> {
   try {
     const collection = await callStremio(transport, 'addonCollectionGet', { type: 'AddonCollectionGet', authKey, update: true }, signal);
-    return { email, ...parseAddonCollection(collection) };
+    // A cloud problem never blocks the addon import: the viewer can sign in again from Settings.
+    const cloudSignedIn = sessionHook ? await sessionHook(authKey).catch(() => false) : undefined;
+    return { email, ...parseAddonCollection(collection), ...(cloudSignedIn === undefined ? {} : { cloudSignedIn }) };
   } finally {
     // Revoke the session right away; LUMIO keeps no account session on the device.
     void callStremio(transport, 'logout', { type: 'Logout', authKey }).catch(() => undefined);

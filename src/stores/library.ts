@@ -37,7 +37,7 @@ export interface ContinueEntry {
   updatedAt: number;
 }
 
-interface LibraryState {
+export interface LibraryState {
   list: LibraryItem[];
   progress: Record<string, VideoProgress>;
   watched: Record<string, number>;
@@ -49,6 +49,12 @@ interface LibraryState {
    * its timing correction, and files found out of time — so resuming shows the same, in time.
    */
   subtitleMemory: Record<string, SubtitleMemory>;
+  /**
+   * When a title left My List / Continue Watching (metaId → ms). Kept so that sync can tell the
+   * other devices "removed" instead of the title coming back from them.
+   */
+  listRemoved: Record<string, number>;
+  continueRemoved: Record<string, number>;
 }
 
 export interface SubtitleMemory {
@@ -67,7 +73,7 @@ const MAX_CONTINUE = 40;
 const MAX_AUDIO_CHOICES = 200;
 
 export const libraryStore = createStore<LibraryState>(
-  { list: [], progress: {}, watched: {}, continueWatching: [], audioChoice: {}, subtitleMemory: {} },
+  { list: [], progress: {}, watched: {}, continueWatching: [], audioChoice: {}, subtitleMemory: {}, listRemoved: {}, continueRemoved: {} },
   {
     persist: {
       key: 'library',
@@ -100,7 +106,12 @@ export const libraryStore = createStore<LibraryState>(
             subtitleMemory[k] = { cand: v.cand, good, bad, at: v.at };
           }
         }
-        return { list, progress, watched, continueWatching, audioChoice, subtitleMemory };
+        const stamps = (v: unknown) => {
+          const out: Record<string, number> = {};
+          if (is.record(v)) for (const [k, t] of Object.entries(v)) if (is.number(t)) out[k] = t;
+          return out;
+        };
+        return { list, progress, watched, continueWatching, audioChoice, subtitleMemory, listRemoved: stamps(raw.listRemoved), continueRemoved: stamps(raw.continueRemoved) };
       },
     },
   },
@@ -126,6 +137,19 @@ function prune<T>(record: Record<string, T & { updatedAt: number }>, max: number
   return Object.fromEntries(entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, max));
 }
 
+function without(m: Record<string, number>, key: string): Record<string, number> {
+  if (!(key in m)) return m;
+  const next = { ...m };
+  delete next[key];
+  return next;
+}
+
+/** Removal marks are only needed until every device has synced: keep the newest 500. */
+function trimStamps(m: Record<string, number>): Record<string, number> {
+  const entries = Object.entries(m);
+  return entries.length <= 500 ? m : Object.fromEntries(entries.sort((a, b) => b[1] - a[1]).slice(0, 500));
+}
+
 function trimMemory(m: Record<string, SubtitleMemory>): Record<string, SubtitleMemory> {
   const entries = Object.entries(m);
   if (entries.length <= MAX_SUBTITLE_MEMORY) return m;
@@ -137,11 +161,11 @@ export const libraryActions = {
 
   add(meta: MetaPreview) {
     if (libraryActions.isSaved(meta.id)) return;
-    libraryStore.setState((s) => ({ list: [toItem(meta), ...s.list] }));
+    libraryStore.setState((s) => ({ list: [toItem(meta), ...s.list], listRemoved: without(s.listRemoved, meta.id) }));
   },
 
   remove(id: string) {
-    libraryStore.setState((s) => ({ list: s.list.filter((i) => i.id !== id) }));
+    libraryStore.setState((s) => ({ list: s.list.filter((i) => i.id !== id), listRemoved: trimStamps({ ...s.listRemoved, [id]: Date.now() }) }));
   },
 
   toggle(meta: MetaPreview): boolean {
@@ -179,9 +203,11 @@ export const libraryActions = {
     libraryStore.setState((s) => {
       const progress = prune({ ...s.progress, [videoId]: { position: finished ? 0 : position, duration, updatedAt: now } }, MAX_PROGRESS_ENTRIES);
       const watched = finished ? { ...s.watched, [videoId]: now } : s.watched;
+      const wasInContinue = s.continueWatching.some((c) => c.metaId === meta.id);
       let continueWatching = s.continueWatching.filter((c) => c.metaId !== meta.id);
       const target = finished ? nextVideo ?? null : video;
       const keep = !finished || (finished && nextVideo);
+      let continueRemoved = s.continueRemoved;
       if (keep && (position > 5 || finished)) {
         continueWatching = [
           {
@@ -200,8 +226,9 @@ export const libraryActions = {
           },
           ...continueWatching,
         ].slice(0, MAX_CONTINUE);
-      }
-      return { progress, watched, continueWatching };
+        continueRemoved = without(continueRemoved, meta.id);
+      } else if (wasInContinue) continueRemoved = trimStamps({ ...continueRemoved, [meta.id]: now });
+      return { progress, watched, continueWatching, continueRemoved };
     });
   },
 
@@ -237,7 +264,7 @@ export const libraryActions = {
   },
 
   removeFromContinue(metaId: string) {
-    libraryStore.setState((s) => ({ continueWatching: s.continueWatching.filter((c) => c.metaId !== metaId) }));
+    libraryStore.setState((s) => ({ continueWatching: s.continueWatching.filter((c) => c.metaId !== metaId), continueRemoved: trimStamps({ ...s.continueRemoved, [metaId]: Date.now() }) }));
   },
 
   setWatched(videoId: string, watched: boolean) {
@@ -252,7 +279,7 @@ export const libraryActions = {
   },
 
   clear() {
-    libraryStore.setState({ list: [], progress: {}, watched: {}, continueWatching: [], subtitleMemory: {} });
+    libraryStore.setState({ list: [], progress: {}, watched: {}, continueWatching: [], subtitleMemory: {}, listRemoved: {}, continueRemoved: {} });
   },
 };
 

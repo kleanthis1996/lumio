@@ -19,6 +19,12 @@ import { navigate, paths, routerStore, type Route } from './router';
 import { perfActions, perfStore } from '../stores/performance';
 import { chooseIntro, StartupIntro, type IntroMode } from '../brand/StartupIntro';
 import { preferencesStore } from '../stores/preferences';
+import { ProfilesScreen } from '../features/profiles/ProfilesScreen';
+import { setStremioSessionHook } from '../integrations/stremio/account/account';
+import { cloudEnabled, cloudSignInWithStremio, cloudStore, startCloudSync } from '../stores/cloud';
+
+// LUMIO cloud (profiles and sync): a Stremio sign-in also signs the device in, when it is set up.
+if (cloudEnabled()) setStremioSessionHook(cloudSignInWithStremio);
 
 /*
  * Code splitting: screens that are not needed to reach and play content load on first use
@@ -33,6 +39,8 @@ const SettingsScreen = lazy(() => loadSettings().then((m) => ({ default: m.Setti
 const AddonsScreen = lazy(() => loadAddons().then((m) => ({ default: m.AddonsScreen })));
 const AiScreen = lazy(() => loadAi().then((m) => ({ default: m.AiScreen })));
 const DiagnosticsScreen = lazy(() => loadDiagnostics().then((m) => ({ default: m.DiagnosticsScreen })));
+
+const onboardedForCloud = () => sessionStore.getState().onboardingComplete && sessionStore.getState().sourcesSetUp;
 
 function prefetchScreens() {
   if (!perfStore.getState().budget.prefetchScreens) return;
@@ -138,6 +146,13 @@ export function App() {
   const key = screenKey(route);
 
   useEffect(() => focusManager.install(), []);
+  // LUMIO account: keep the profile in sync, and ask "Who's watching?" when none is chosen here.
+  const cloudSignedIn = cloudStore.use((s) => !!s.session);
+  const cloudProfile = cloudStore.use((s) => s.profile);
+  useEffect(() => (booted && cloudSignedIn ? startCloudSync() : undefined), [booted, cloudSignedIn]);
+  useEffect(() => {
+    if (booted && onboardedForCloud() && cloudSignedIn && !cloudProfile && route.name !== 'profiles' && route.name !== 'player' && route.name !== 'onboarding') navigate(paths.profiles(), { replace: true });
+  }, [booted, cloudSignedIn, cloudProfile, route.name]);
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -175,6 +190,7 @@ export function App() {
   let content;
   if (!booted) content = <Splash status={status} />;
   else if (route.name === 'onboarding' || !onboarded || !chosenLanguage) content = <Onboarding />;
+  else if (route.name === 'profiles') content = <ProfilesScreen />;
   else if (route.name === 'player') content = <PlayerScreen key={key} type={route.type} id={route.id} videoId={route.videoId} source={route.source} fresh={route.fresh} />;
   else
     content = (

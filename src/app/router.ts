@@ -19,6 +19,7 @@ export type Route =
   | { name: 'library'; tab?: string }
   | { name: 'addons' }
   | { name: 'settings'; section?: string }
+  | { name: 'profiles' }
   | { name: 'player'; type: string; id: string; videoId: string; source?: string; fresh?: boolean };
 
 export function parsePath(path: string): Route {
@@ -43,6 +44,8 @@ export function parsePath(path: string): Route {
       return { name: 'ai', q: q.get('q') ?? undefined };
     case 'diagnostics':
       return { name: 'diagnostics' };
+    case 'profiles':
+      return { name: 'profiles' };
     case 'movies':
       return { name: 'movies' };
     case 'series':
@@ -75,6 +78,7 @@ export const paths = {
   },
   ai: (q?: string) => (q ? `/ai?q=${enc(q)}` : '/ai'),
   diagnostics: () => '/diagnostics',
+  profiles: () => '/profiles',
   movies: () => '/movies',
   series: () => '/series',
   search: (q?: string) => (q ? `/search?q=${enc(q)}` : '/search'),
