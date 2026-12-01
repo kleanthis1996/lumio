@@ -57,15 +57,107 @@ final class PlaybackController: ObservableObject {
             status = .failed(mkv ? tr("player.noSourcesMkv") : tr("player.noSources"))
             return
         }
+        // Look inside the best versions before playing, so the first one shown is one this
+        // device can really play (picture included), not one that turns out sound-only.
+        sources = await preflight(sources)
         attempt = 0
         observeTime()
-        play(sources[0])
+        play(sources[0], asset: checkedAssets[sources[0].id])
     }
 
-    private func play(_ source: LumioCore.Source) {
+    /* ---------------------------------------------------------------- checking versions first */
+
+    private enum Check {
+        /// Its video is in a format this device shows.
+        case good(AVURLAsset)
+        /// Couldn't be read in time (or a stream format that only reveals itself when playing).
+        case unknown
+        /// Doesn't open, has no picture this device can show, or is the debrid "being downloaded" notice.
+        case bad
+    }
+
+    private var checkedAssets: [String: AVURLAsset] = [:]
+
+    private static func fourCC(_ s: String) -> FourCharCode {
+        s.utf8.reduce(0) { ($0 << 8) | FourCharCode($1) }
+    }
+
+    /// Video formats Apple's player shows on every iPhone and iPad LUMIO supports. Not included:
+    /// "hev1" / "dvhe" (HEVC and Dolby Vision stored in a way Apple's player plays sound-only).
+    private static let playableVideo: Set<FourCharCode> = Set(["avc1", "avc3", "hvc1", "dvh1", "mp4v"].map { fourCC($0) })
+
+    /// Reads the start of the file (a second or two) and decides.
+    private func check(_ source: LumioCore.Source) async -> Check {
+        if source.kind == "hls" { return .unknown }
+        let asset = AVURLAsset(url: source.url)
+        guard let tracks = try? await asset.loadTracks(withMediaType: .video) else { return .bad }
+        var playable = false
+        for track in tracks {
+            guard let formats = try? await track.load(.formatDescriptions) else { continue }
+            if formats.contains(where: { Self.playableVideo.contains(CMFormatDescriptionGetMediaSubType($0)) }) {
+                playable = true
+                break
+            }
+        }
+        guard playable else { return .bad }
+        if let duration = try? await asset.load(.duration), duration.seconds.isFinite, LumioCore.shared.isPlaceholder(duration: duration.seconds, meta: meta, video: video) {
+            return .bad
+        }
+        return .good(asset)
+    }
+
+    /// The same check with a time limit: a version that takes too long to answer is "unknown".
+    private func checkWithin(_ source: LumioCore.Source, seconds: Double) async -> Check {
+        await withTaskGroup(of: Check?.self) { group in
+            group.addTask { await self.check(source) }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first ?? .unknown
+        }
+    }
+
+    /// Checks the best versions three at a time, in order, and puts the first good one first.
+    /// Bad ones are dropped (and remembered); unknown ones stay, after the good one.
+    private func preflight(_ list: [LumioCore.Source]) async -> [LumioCore.Source] {
+        var good: [LumioCore.Source] = []
+        var unknown: [LumioCore.Source] = []
+        var index = 0
+        while index < list.count && index < 9 && good.isEmpty {
+            let batch = Array(list[index..<min(index + 3, list.count)])
+            var results = [Check](repeating: .unknown, count: batch.count)
+            await withTaskGroup(of: (Int, Check).self) { group in
+                for (i, source) in batch.enumerated() {
+                    group.addTask { (i, await self.checkWithin(source, seconds: 8)) }
+                }
+                for await (i, result) in group { results[i] = result }
+            }
+            for (source, result) in zip(batch, results) {
+                switch result {
+                case .good(let asset):
+                    checkedAssets[source.id] = asset
+                    good.append(source)
+                case .unknown:
+                    unknown.append(source)
+                case .bad:
+                    model.recordFailure(source.id)
+                }
+            }
+            index += batch.count
+        }
+        let rest = list.dropFirst(index)
+        let ordered = good + unknown + rest
+        // Nothing passed the check: still try them all rather than stop.
+        return ordered.isEmpty ? list : ordered
+    }
+
+    private func play(_ source: LumioCore.Source, asset: AVURLAsset? = nil) {
         watchdog?.cancel()
         statusObservation = nil
-        let item = AVPlayerItem(url: source.url)
+        let item = asset.map { AVPlayerItem(asset: $0) } ?? AVPlayerItem(url: source.url)
         item.preferredForwardBufferDuration = 0
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             Task { @MainActor in self?.itemStatusChanged(item) }
@@ -141,7 +233,7 @@ final class PlaybackController: ObservableObject {
             return
         }
         status = .trying
-        play(sources[attempt])
+        play(sources[attempt], asset: checkedAssets[sources[attempt].id])
     }
 
     /// Audio as on the TVs: Greek when the viewer chose Greek, otherwise the original language

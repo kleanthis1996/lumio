@@ -24,6 +24,8 @@ final class LumioCore {
 
     struct Source: Hashable {
         let id: String
+        /// "http" or "hls".
+        let kind: String
         let url: URL
         let label: String
         let detail: String
@@ -62,7 +64,7 @@ final class LumioCore {
         for item in o.list("order") {
             // Apple's player opens https only.
             guard let s = item as? JSONObject, let id = s["id"] as? String, let url = SafeURL.https(s["url"]) else { continue }
-            sources.append(Source(id: id, url: url, label: s.str("label", max: 120) ?? "", detail: s.str("detail", max: 240) ?? "", addonName: s.str("addonName", max: 80) ?? "", resolution: s.int("resolution")))
+            sources.append(Source(id: id, kind: s.str("kind", max: 10) ?? "http", url: url, label: s.str("label", max: 120) ?? "", detail: s.str("detail", max: 240) ?? "", addonName: s.str("addonName", max: 80) ?? "", resolution: s.int("resolution")))
         }
         var skipped: [String: Int] = [:]
         for (k, v) in o.obj("skipped") ?? [:] { if let n = v as? Int { skipped[k] = n } }
