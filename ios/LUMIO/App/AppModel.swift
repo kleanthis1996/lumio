@@ -79,6 +79,8 @@ final class AppModel: ObservableObject {
     }
 
     private let cloud = CloudClient.shared
+    /// "Who's watching?" is asked each time the app opens; set once a profile is chosen.
+    private var choseThisLaunch = false
     private var syncTask: Task<Void, Never>?
     private var pendingSync: Task<Void, Never>?
     private var timer: Timer?
@@ -126,7 +128,7 @@ final class AppModel: ObservableObject {
     private func updatePhase() {
         if addons.isEmpty && !cloud.signedIn {
             phase = .signedOut
-        } else if cloud.signedIn && settings.profile == nil {
+        } else if cloud.signedIn && (settings.profile == nil || !choseThisLaunch) {
             phase = .choosingProfile
         } else {
             phase = .ready
@@ -214,6 +216,7 @@ final class AppModel: ObservableObject {
     /// Choose who is watching on this device: the current profile's changes go out first, then
     /// this device shows the chosen profile's list, Continue Watching and progress only.
     func select(_ p: CloudProfile) async {
+        choseThisLaunch = true
         if settings.profile?.id != p.id {
             if settings.profile != nil { await syncNow() }
             settings.profile = p

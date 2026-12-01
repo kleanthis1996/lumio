@@ -40,6 +40,9 @@ const AddonsScreen = lazy(() => loadAddons().then((m) => ({ default: m.AddonsScr
 const AiScreen = lazy(() => loadAi().then((m) => ({ default: m.AiScreen })));
 const DiagnosticsScreen = lazy(() => loadDiagnostics().then((m) => ({ default: m.DiagnosticsScreen })));
 
+/** "Who's watching?" is shown once each time the app opens; this remembers it was, for this run. */
+let askedWhoIsWatching = false;
+
 const onboardedForCloud = () => sessionStore.getState().onboardingComplete && sessionStore.getState().sourcesSetUp;
 
 function prefetchScreens() {
@@ -151,7 +154,16 @@ export function App() {
   const cloudProfile = cloudStore.use((s) => s.profile);
   useEffect(() => (booted && cloudSignedIn ? startCloudSync() : undefined), [booted, cloudSignedIn]);
   useEffect(() => {
-    if (booted && onboardedForCloud() && cloudSignedIn && !cloudProfile && route.name !== 'profiles' && route.name !== 'player' && route.name !== 'onboarding') navigate(paths.profiles(), { replace: true });
+    if (!booted || !onboardedForCloud() || !cloudSignedIn || route.name === 'player' || route.name === 'onboarding') return;
+    if (route.name === 'profiles') {
+      askedWhoIsWatching = true;
+      return;
+    }
+    // Every time LUMIO opens (after the intro), and whenever no profile is chosen here.
+    if (!askedWhoIsWatching || !cloudProfile) {
+      askedWhoIsWatching = true;
+      navigate(paths.profiles(), { replace: true });
+    }
   }, [booted, cloudSignedIn, cloudProfile, route.name]);
   useEffect(() => {
     document.documentElement.lang = locale;
