@@ -64,6 +64,8 @@ struct CatalogGridView: View {
 /// Discover: films or series by genre, from the addons' catalogs that can filter by genre.
 struct DiscoverView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var router: Router
+    @State private var keepGenre = false
     @State private var type = "movie"
     @State private var genre: String?
     @State private var results: [MetaPreview] = []
@@ -119,7 +121,18 @@ struct DiscoverView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MetaPreview.self) { TitleView(meta: $0) }
             .task(id: "\(type)|\(genre ?? "")|\(model.addons.count)|\(source?.1.genres?.count ?? -1)") { await load() }
-            .onChange(of: type) { _, _ in genre = nil }
+            .onChange(of: type) { _, _ in
+                if keepGenre { keepGenre = false } else { genre = nil }
+            }
+            .onAppear {
+                // Opened from a genre on Home.
+                if let request = router.discoverRequest {
+                    router.discoverRequest = nil
+                    if request.type != type { keepGenre = true }
+                    type = request.type
+                    genre = request.genre
+                }
+            }
         }
     }
 

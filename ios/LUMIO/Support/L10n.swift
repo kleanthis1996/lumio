@@ -26,6 +26,9 @@ func tr(_ key: String, _ values: [String: String] = [:]) -> String {
 enum Strings {
     static let en: [String: String] = [
         "common.tryAgain": "Try again",
+        "home.popularMovies": "Popular Movies",
+        "home.popularSeries": "Popular Series",
+        "home.discoverAll": "Browse films and series",
         "myList.emptyTitle": "Your list is empty",
         "myList.browse": "Find something to watch",
         "profiles.choose": "Choose a profile to continue",
@@ -161,6 +164,9 @@ enum Strings {
 
     static let el: [String: String] = [
         "common.tryAgain": "Δοκιμάστε ξανά",
+        "home.popularMovies": "Δημοφιλείς ταινίες",
+        "home.popularSeries": "Δημοφιλείς σειρές",
+        "home.discoverAll": "Περιηγηθείτε σε ταινίες και σειρές",
         "myList.emptyTitle": "Η λίστα σας είναι άδεια",
         "myList.browse": "Βρείτε κάτι να δείτε",
         "profiles.choose": "Επιλέξτε προφίλ για να συνεχίσετε",

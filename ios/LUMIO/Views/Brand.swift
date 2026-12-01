@@ -276,6 +276,14 @@ final class Router: ObservableObject {
     /// Bumped when the open tab is tapped again: that tab goes back to its first page.
     @Published private(set) var resets: [AppTab: Int] = [:]
 
+    /// A request from Home to open Discover on a kind and genre; Discover takes it once.
+    @Published var discoverRequest: (type: String, genre: String?)?
+
+    func openDiscover(type: String, genre: String?) {
+        discoverRequest = (type, genre)
+        tab = .discover
+    }
+
     func select(_ tab: AppTab) {
         if tab == self.tab {
             resets[tab, default: 0] += 1

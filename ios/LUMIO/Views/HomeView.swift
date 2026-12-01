@@ -24,6 +24,12 @@ final class CatalogStore: ObservableObject {
 
     @Published private(set) var states: [String: RowState] = [:]
 
+    /// The "Popular" catalog of a kind (Cinemeta's "top"), else the first browsable one of that kind.
+    static func popular(_ type: String, in addons: [Addon]) -> Row? {
+        let all = addons.flatMap { addon in addon.catalogs.filter { $0.browsable && $0.type == type }.map { Row(addon: addon, catalog: $0) } }
+        return all.first { $0.catalog.id == "top" || $0.catalog.name.lowercased() == "popular" } ?? all.first
+    }
+
     static func rows(for addons: [Addon]) -> [Row] {
         let order = ["movie", "series"]
         let all = addons.flatMap { addon in addon.catalogs.filter(\.browsable).map { Row(addon: addon, catalog: $0) } }
@@ -73,40 +79,16 @@ struct HomeView: View {
             ScrollView {
                 ScrollOffsetReader(space: "home")
                 VStack(alignment: .leading, spacing: 34) {
-                    let rows = CatalogStore.rows(for: model.addons)
-                    HeroCarousel(row: rows.first, width: outer.size.width, topInset: outer.safeAreaInsets.top)
-                    if model.settings.showContinue && !model.library.continueWatching.isEmpty {
-                        VStack(alignment: .leading, spacing: 14) {
-                            SectionTitle(title: tr("home.continue"))
-                                .padding(.horizontal, 28)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(alignment: .top, spacing: 18) {
-                                    ForEach(model.library.continueWatching) { entry in
-                                        NavigationLink(value: entry.preview) {
-                                            ContinueCard(entry: entry, progress: model.progress(for: entry.videoId))
-                                        }
-                                        .buttonStyle(.plain)
-                                        .contextMenu {
-                                            Button(role: .destructive) {
-                                                model.removeFromContinue(entry.metaId)
-                                            } label: {
-                                                Label(tr("home.removeContinue"), systemImage: "xmark")
-                                            }
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, 28)
-                                .padding(.vertical, 8)
-                            }
-                            .scrollClipDisabled()
-                        }
-                    }
-                    if rows.isEmpty && model.library.continueWatching.isEmpty {
+                    // Home is kept simple: the banner, Popular Movies, Popular Series and Discover.
+                    let movies = CatalogStore.popular("movie", in: model.addons)
+                    let series = CatalogStore.popular("series", in: model.addons)
+                    HeroCarousel(row: movies ?? series, width: outer.size.width, topInset: outer.safeAreaInsets.top)
+                    if movies == nil && series == nil {
                         Text(tr("home.empty")).font(.title3).foregroundStyle(Theme.muted).padding(28)
                     }
-                    ForEach(rows) { row in
-                        CatalogRowView(row: row)
-                    }
+                    if let movies { CatalogRowView(row: movies, title: tr("home.popularMovies")) }
+                    if let series { CatalogRowView(row: series, title: tr("home.popularSeries")) }
+                    DiscoverRow(source: movies ?? series)
                 }
                 .padding(.bottom, 130)
             }
@@ -290,12 +272,13 @@ struct HeroCarousel: View {
 
 struct CatalogRowView: View {
     let row: CatalogStore.Row
+    var title: String? = nil
     @EnvironmentObject private var catalogs: CatalogStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             NavigationLink(value: row) {
-                SectionTitle(title: row.title, showsChevron: true)
+                SectionTitle(title: title ?? row.title, showsChevron: true)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 28)
@@ -329,5 +312,58 @@ struct CatalogRowView: View {
             }
         }
         .task(id: row.id) { await catalogs.load(row) }
+    }
+}
+
+/// Discover on Home: genre tiles; each opens Discover with that genre chosen.
+struct DiscoverRow: View {
+    let source: CatalogStore.Row?
+    @EnvironmentObject private var router: Router
+
+    private var genres: [String] { Array((source?.catalog.genres ?? []).prefix(14)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button {
+                router.openDiscover(type: source?.catalog.type ?? "movie", genre: nil)
+            } label: {
+                SectionTitle(title: tr("tab.discover"), showsChevron: true)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 28)
+            if genres.isEmpty {
+                Button {
+                    router.openDiscover(type: "movie", genre: nil)
+                } label: {
+                    Label(tr("home.discoverAll"), systemImage: "square.grid.2x2")
+                }
+                .buttonStyle(OutlinePillStyle())
+                .padding(.horizontal, 28)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 16) {
+                        ForEach(Array(genres.enumerated()), id: \.element) { i, g in
+                            Button {
+                                router.openDiscover(type: source?.catalog.type ?? "movie", genre: g)
+                            } label: {
+                                let colors = ProfileAvatar.choices[i % ProfileAvatar.choices.count].colors
+                                Text(g)
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(Theme.text)
+                                    .multilineTextAlignment(.center)
+                                    .padding(14)
+                                    .frame(width: 190, height: 110)
+                                    .background(LinearGradient(colors: colors.map { $0.opacity(0.55) } + [Theme.navy.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
+                                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 8)
+                }
+                .scrollClipDisabled()
+            }
+        }
     }
 }

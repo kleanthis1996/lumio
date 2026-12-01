@@ -38,12 +38,6 @@ struct SettingsView: View {
                     Text(tr("settings.playback")).font(.title2.weight(.bold)).foregroundStyle(Theme.text)
                     GlassPanel {
                         VStack(spacing: 0) {
-                            row(icon: "clock.arrow.circlepath", title: tr("settings.continue"), subtitle: tr("settings.continueHint")) {
-                                Toggle("", isOn: Binding(get: { model.settings.showContinue }, set: { model.setShowContinue($0) }))
-                                    .labelsHidden()
-                                    .tint(Theme.violet)
-                            }
-                            divider
                             NavigationLink(value: SettingsPage.quality) {
                                 row(icon: "4k.tv", title: tr("settings.quality"), subtitle: tr("settings.qualityHint"), value: qualityName(model.settings.maxResolution))
                             }
