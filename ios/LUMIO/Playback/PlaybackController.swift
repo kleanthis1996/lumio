@@ -316,100 +316,158 @@ final class PlaybackController: ObservableObject {
     }
 }
 
-/// Apple's player with its standard controls (audio and subtitle menu included).
+/// Apple's player with its standard controls (audio and subtitle menu included). A tap anywhere
+/// is also reported to LUMIO (without taking it from the player), to show LUMIO's own buttons.
 struct SystemPlayer: UIViewControllerRepresentable {
     let player: AVPlayer
+    var onTap: () -> Void = {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onTap: onTap) }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
         vc.player = player
         vc.allowsPictureInPicturePlayback = false
         vc.canStartPictureInPictureAutomaticallyFromInline = false
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = context.coordinator
+        vc.view.addGestureRecognizer(tap)
         return vc
     }
 
-    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {}
+    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
+        context.coordinator.onTap = onTap
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onTap: () -> Void
+
+        init(onTap: @escaping () -> Void) {
+            self.onTap = onTap
+        }
+
+        @objc func tapped() { onTap() }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
 }
 
 struct PlayerScreen: View {
     @StateObject var controller: PlaybackController
     @Environment(\.dismiss) private var dismiss
     @State private var showSubtitles = false
+    /// LUMIO's buttons (Close, title, Subtitles): always shown while getting ready; while the
+    /// film plays they appear on a tap and hide again after a few seconds.
+    @State private var barVisible = true
+    @State private var hideTask: Task<Void, Never>?
+
+    private var playing: Bool { controller.status == .playing }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 16) {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+            SystemPlayer(player: controller.player, onTap: { showBar() })
+                .opacity(playing ? 1 : 0)
+                .ignoresSafeArea(edges: .bottom)
+            if playing {
+                SubtitleOverlay(subtitles: controller.subtitles)
+            }
+            switch controller.status {
+            case .preparing, .trying:
+                VStack(spacing: 16) {
+                    ProgressView().scaleEffect(1.6).tint(Theme.text)
+                    Text(controller.status == .trying ? tr("player.trying") : tr("player.preparing"))
+                        .font(.title3)
+                        .foregroundStyle(Theme.text)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let message):
+                VStack(spacing: 20) {
+                    Image(systemName: "exclamationmark.circle").font(.system(size: 48)).foregroundStyle(Theme.warm)
+                    Text(message).font(.title3).foregroundStyle(Theme.text).multilineTextAlignment(.center).padding(.horizontal, 32)
+                    Button(tr("common.close")) { close() }
+                        .buttonStyle(PrimaryButtonStyle())
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .playing:
+                EmptyView()
+            }
+            if barVisible || !playing {
+                topBar
+                    .transition(.opacity)
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .task { await controller.start() }
+        .onChange(of: playing) { _, isPlaying in
+            if isPlaying { showBar() } else { hideTask?.cancel() }
+        }
+        .onChange(of: showSubtitles) { _, open in
+            if !open { showBar() }
+        }
+        .sheet(isPresented: $showSubtitles) {
+            SubtitleSheet(subtitles: controller.subtitles) { lang in
+                controller.chooseSubtitles(lang)
+            }
+        }
+        .onDisappear {
+            hideTask?.cancel()
+            controller.stop()
+        }
+        .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 16) {
+            Button(action: close) {
+                Label(tr("common.close"), systemImage: "xmark")
+                    .font(.title3.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 48)
+                    .background(Theme.indigo, in: Capsule())
+            }
+            .foregroundStyle(Theme.text)
+            Text(controller.title)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+                .shadow(color: .black.opacity(0.8), radius: 4)
+            Spacer()
+            if playing {
                 Button {
-                    controller.stop()
-                    dismiss()
+                    showSubtitles = true
                 } label: {
-                    Label(tr("common.close"), systemImage: "xmark")
+                    Label(tr("player.subtitles"), systemImage: "captions.bubble")
                         .font(.title3.weight(.semibold))
                         .padding(.horizontal, 16)
                         .frame(minHeight: 48)
                         .background(Theme.indigo, in: Capsule())
                 }
                 .foregroundStyle(Theme.text)
-                Text(controller.title)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                Spacer()
-                if controller.status == .playing {
-                    Button {
-                        showSubtitles = true
-                    } label: {
-                        Label(tr("player.subtitles"), systemImage: "captions.bubble")
-                            .font(.title3.weight(.semibold))
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 48)
-                            .background(Theme.indigo, in: Capsule())
-                    }
-                    .foregroundStyle(Theme.text)
-                }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Color.black)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 28)
+        .background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top))
+    }
 
-            ZStack {
-                Color.black
-                SystemPlayer(player: controller.player)
-                    .opacity(controller.status == .playing ? 1 : 0)
-                if controller.status == .playing {
-                    SubtitleOverlay(subtitles: controller.subtitles)
-                }
-                switch controller.status {
-                case .preparing, .trying:
-                    VStack(spacing: 16) {
-                        ProgressView().scaleEffect(1.6).tint(Theme.text)
-                        Text(controller.status == .trying ? tr("player.trying") : tr("player.preparing"))
-                            .font(.title3)
-                            .foregroundStyle(Theme.text)
-                    }
-                case .failed(let message):
-                    VStack(spacing: 20) {
-                        Image(systemName: "exclamationmark.circle").font(.system(size: 48)).foregroundStyle(Theme.warm)
-                        Text(message).font(.title3).foregroundStyle(Theme.text).multilineTextAlignment(.center).padding(.horizontal, 32)
-                        Button(tr("common.close")) {
-                            controller.stop()
-                            dismiss()
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                    }
-                case .playing:
-                    EmptyView()
-                }
-            }
+    /// Shows the buttons and hides them again after 4 seconds while the film plays.
+    private func showBar() {
+        withAnimation(.easeOut(duration: 0.2)) { barVisible = true }
+        hideTask?.cancel()
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, playing, !showSubtitles else { return }
+            withAnimation(.easeIn(duration: 0.3)) { barVisible = false }
         }
-        .background(Color.black.ignoresSafeArea())
-        .task { await controller.start() }
-        .sheet(isPresented: $showSubtitles) {
-            SubtitleSheet(subtitles: controller.subtitles) { lang in
-                controller.chooseSubtitles(lang)
-            }
-        }
-        .onDisappear { controller.stop() }
-        .statusBarHidden(true)
+    }
+
+    private func close() {
+        hideTask?.cancel()
+        controller.stop()
+        dismiss()
     }
 }
