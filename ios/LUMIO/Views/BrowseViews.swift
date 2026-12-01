@@ -157,11 +157,22 @@ struct DiscoverView: View {
         let (addon, catalog) = src
         loading = true
         failed = false
-        do {
-            results = try await AddonClient.catalog(addon, catalog, genre: genre)
-        } catch {
-            failed = true
+        // One quiet retry: a single slow answer shouldn't show an error.
+        for attempt in 0..<2 {
+            do {
+                let list = try await AddonClient.catalog(addon, catalog, genre: genre)
+                // The viewer picked another genre or kind meanwhile: that newer load decides.
+                guard !Task.isCancelled else { return }
+                results = list
+                loading = false
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                if attempt == 0 { try? await Task.sleep(nanoseconds: 600_000_000) }
+            }
         }
+        guard !Task.isCancelled else { return }
+        failed = true
         loading = false
     }
 }
