@@ -273,17 +273,29 @@ enum AppTab: Hashable, CaseIterable {
 @MainActor
 final class Router: ObservableObject {
     @Published var tab: AppTab = .home
+    /// Bumped when the open tab is tapped again: that tab goes back to its first page.
+    @Published private(set) var resets: [AppTab: Int] = [:]
+
+    func select(_ tab: AppTab) {
+        if tab == self.tab {
+            resets[tab, default: 0] += 1
+        } else {
+            self.tab = tab
+        }
+    }
 }
 
 /// The floating glass tab bar at the bottom.
 struct FloatingTabBar: View {
-    @Binding var selection: AppTab
+    @ObservedObject var router: Router
+
+    private var selection: AppTab { router.tab }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Button {
-                    selection = tab
+                    router.select(tab)
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: tab.icon).font(.system(size: 22, weight: .semibold))
@@ -407,12 +419,12 @@ struct TopBar: View {
             }
             LumioLogo(height: 34)
             Spacer()
-            Button { router.tab = .search } label: {
+            Button { router.select(.search) } label: {
                 Image(systemName: "magnifyingglass").font(.title2.weight(.medium)).foregroundStyle(Theme.text)
                     .frame(width: 44, height: 44)
             }
             .accessibilityLabel(tr("tab.search"))
-            Button { router.tab = .profile } label: {
+            Button { router.select(.profile) } label: {
                 ProfileCircle(name: model.profile?.name ?? "L", size: 46)
             }
             .accessibilityLabel(tr("tab.profile"))

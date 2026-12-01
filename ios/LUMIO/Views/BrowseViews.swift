@@ -251,7 +251,7 @@ struct MyListView: View {
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: 520)
                             Button {
-                                router.tab = .discover
+                                router.select(.discover)
                             } label: {
                                 Label(tr("myList.browse"), systemImage: "square.grid.2x2")
                             }

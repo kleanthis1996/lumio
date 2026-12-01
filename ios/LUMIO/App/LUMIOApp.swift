@@ -54,7 +54,9 @@ struct MainTabs: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            FloatingTabBar(selection: $router.tab)
+            // Tapping the open tab again starts it afresh: back to its first page.
+            .id("\(router.tab)-\(router.resets[router.tab] ?? 0)")
+            FloatingTabBar(router: router)
                 .padding(.bottom, 6)
         }
         .environmentObject(router)
