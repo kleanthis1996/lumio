@@ -441,20 +441,22 @@ input[type='search']::-webkit-search-decoration {
   color: var(--color-bg);
 }
 
-/* Where the remote is (focus) is violet; the page you're on stays white. Never the same look. */
+/* Where the remote is (focus): a soft glassy tint with a thin light edge. The page you're on
+   stays solid white, so the two never look alike. */
 .topnav__item:focus,
 .topnav__item:focus-visible,
 .topnav__main .topnav__item:focus,
 .topnav__item--icon:focus {
-  background: var(--lumio-violet);
-  color: #fff;
-  box-shadow: 0 0 0 0.2rem var(--lumio-midnight), 0 0 0 0.4rem var(--lumio-ice);
+  background: rgb(245 247 252 / 0.14);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1.5px rgb(245 247 252 / 0.45);
+  transform: scale(1.04);
 }
 
-/* On the open page itself: still white, with the violet ring around it. */
+/* On the open page itself: still white, with a faint light edge outside it. */
 .topnav__main .topnav__item.is-active:focus,
 .topnav__item--icon.is-active:focus {
   background: var(--color-text);
   color: var(--color-bg);
-  box-shadow: 0 0 0 0.2rem var(--lumio-midnight), 0 0 0 0.45rem var(--lumio-violet);
+  box-shadow: 0 0 0 0.2rem rgb(7 7 26 / 0.9), 0 0 0 0.35rem rgb(245 247 252 / 0.45);
 }
