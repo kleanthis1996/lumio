@@ -215,14 +215,8 @@ struct HeroCarousel: View {
     /// The current title's picture, crossfading between slides, reaching below the banner and
     /// fading out slowly over the rows: there is no edge where the banner ends.
     private var backdrop: some View {
-        let height = heroHeight + 260
-        let fade = LinearGradient(stops: [
-            .init(color: .black, location: 0),
-            .init(color: .black, location: 0.42),
-            .init(color: .black.opacity(0.55), location: 0.68),
-            .init(color: .black.opacity(0.18), location: 0.85),
-            .init(color: .clear, location: 1),
-        ], startPoint: .top, endPoint: .bottom)
+        let height = heroHeight + BackdropFade.tail
+        let fade = BackdropFade.mask
         return ZStack {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                 FillImage(url: (details[item.id]?.preview ?? item).background ?? item.poster)

@@ -29,8 +29,7 @@ struct TitleView: View {
         GeometryReader { geo in
         ScrollView {
             ScrollOffsetReader(space: "title")
-            ZStack(alignment: .top) {
-                backdrop(width: geo.size.width, height: backdropHeight(geo))
+            VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     // Room for the pinned header.
                     Color.clear.frame(height: geo.safeAreaInsets.top + 62)
@@ -47,6 +46,12 @@ struct TitleView: View {
                     }
                 }
                 .frame(width: geo.size.width)
+            }
+            // The film's picture behind the top of the page, fading out slowly over what follows
+            // (as on Home): no edge where it ends.
+            .background(alignment: .top) {
+                BlendedBackdrop(url: (detail?.preview ?? meta).background ?? meta.poster)
+                    .frame(width: geo.size.width, height: backdropHeight(geo) + BackdropFade.tail)
             }
             .padding(.bottom, 130)
         }
@@ -74,12 +79,6 @@ struct TitleView: View {
 
     private func backdropHeight(_ geo: GeometryProxy) -> CGFloat {
         (sizeClass == .regular ? min(760, geo.size.width * 0.78) : 470) + geo.safeAreaInsets.top
-    }
-
-    /// The film's backdrop under the status bar, fading into the night background.
-    private func backdrop(width: CGFloat, height: CGFloat) -> some View {
-        FadingBackdrop(url: (detail?.preview ?? meta).background ?? meta.poster)
-            .frame(width: width, height: height)
     }
 
     private func load() async {

@@ -48,6 +48,33 @@ struct FadingBackdrop: View {
     }
 }
 
+/// The fade used where a film's picture meets the page (Home banner, title page): solid at the
+/// top, then fading slowly to nothing, so the page has no edge where the picture ends.
+enum BackdropFade {
+    static let mask = LinearGradient(stops: [
+        .init(color: .black, location: 0),
+        .init(color: .black, location: 0.42),
+        .init(color: .black.opacity(0.55), location: 0.68),
+        .init(color: .black.opacity(0.18), location: 0.85),
+        .init(color: .clear, location: 1),
+    ], startPoint: .top, endPoint: .bottom)
+
+    /// Extra height below the banner over which the picture fades out.
+    static let tail: CGFloat = 260
+}
+
+/// One film's picture with the slow fade and the darker left side behind the text.
+struct BlendedBackdrop: View {
+    let url: URL?
+
+    var body: some View {
+        FillImage(url: url)
+            .mask(BackdropFade.mask)
+            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.7), Theme.midnight.opacity(0.2), .clear], startPoint: .leading, endPoint: .trailing).mask(BackdropFade.mask))
+            .allowsHitTesting(false)
+    }
+}
+
 struct PosterCard: View {
     let meta: MetaPreview
     var width: CGFloat = 150
