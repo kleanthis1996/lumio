@@ -178,17 +178,13 @@ struct DiscoverView: View {
 }
 
 /// Search across every addon catalog that answers searches (films and series).
-struct SearchSection {
-    let title: String
-    let metas: [MetaPreview]
-}
-
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
     @State private var query = ""
     @State private var results: [MetaPreview] = []
     @State private var searching = false
     @State private var searched = false
+    @State private var kind = "movie"
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -224,14 +220,20 @@ struct SearchView: View {
                     } else if searched && results.isEmpty {
                         Text(tr("search.none", ["query": query])).font(.title3).foregroundStyle(Theme.muted)
                     } else {
-                        ForEach(sections, id: \.title) { section in
-                            VStack(alignment: .leading, spacing: 14) {
-                                Text(section.title)
-                                    .font(.title2.weight(.bold))
-                                    .foregroundStyle(Theme.text)
-                                PosterGrid(metas: section.metas)
+                        if !results.isEmpty {
+                            // Films or series, the same switch as Discover.
+                            Picker("", selection: $kind) {
+                                Text("\(tr("type.movie")) (\(count("movie")))").tag("movie")
+                                Text("\(tr("type.series")) (\(count("series")))").tag("series")
+                                if count("other") > 0 { Text("\(tr("search.other")) (\(count("other")))").tag("other") }
                             }
-                            .padding(.top, 6)
+                            .pickerStyle(.segmented)
+                            .frame(maxWidth: 520)
+                            if shown.isEmpty {
+                                Text(tr("search.noneOfKind")).font(.title3).foregroundStyle(Theme.muted)
+                            } else {
+                                PosterGrid(metas: shown)
+                            }
                         }
                     }
                 }
@@ -246,14 +248,10 @@ struct SearchView: View {
         }
     }
 
-    /// Films first, then series, then anything else an addon returns, each under its own heading.
-    private var sections: [SearchSection] {
-        let movies = results.filter { $0.type == "movie" }
-        let series = results.filter { $0.type == "series" }
-        let other = results.filter { $0.type != "movie" && $0.type != "series" }
-        return [SearchSection(title: tr("type.movie"), metas: movies), SearchSection(title: tr("type.series"), metas: series),
-                SearchSection(title: tr("search.other"), metas: other)].filter { !$0.metas.isEmpty }
-    }
+    /// "movie", "series", or "other" for anything else an addon returns.
+    private func kindOf(_ m: MetaPreview) -> String { m.type == "movie" || m.type == "series" ? m.type : "other" }
+    private func count(_ k: String) -> Int { results.filter { kindOf($0) == k }.count }
+    private var shown: [MetaPreview] { results.filter { kindOf($0) == kind } }
 
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -268,6 +266,8 @@ struct SearchView: View {
             }
         }
         results = all
+        // Open on films, unless only series (or only other things) were found.
+        kind = ["movie", "series", "other"].first { k in all.contains { kindOf($0) == k } } ?? "movie"
         searched = true
         searching = false
     }
