@@ -20,7 +20,6 @@ import { useNearScreen } from '../../hooks/useNearScreen';
 import { focusManager } from '../../navigation/focusManager';
 import { routerStore } from '../../app/router';
 import { availableMoods } from '../discover/moods';
-import { TrailerStage } from '../trailers/TrailerStage';
 import { HomeLoader } from './HomeLoader';
 
 function useFeatured(ref: CatalogRef | null) {
@@ -44,7 +43,7 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
   }
   if (!item) return <div className="hero hero--loading skeleton" aria-hidden="true" />;
   return (
-    <section className={`hero ${hasContinue ? 'hero--has-continue' : ''}`} aria-label={`Featured: ${item.name}`} data-meta-type={item.type} data-meta-id={item.id} data-trailer-hero="">
+    <section className={`hero ${hasContinue ? 'hero--has-continue' : ''}`} aria-label={`Featured: ${item.name}`} data-meta-type={item.type} data-meta-id={item.id}>
       {item.background ? <img className="hero__art" src={sizedImageUrl(item.background, backdropPx, 'backdrop')} alt="" fetchPriority="high" decoding="async" referrerPolicy="no-referrer" /> : null}
       <div className="hero__shade" />
       <div className="hero__content" data-nav-top="">
@@ -278,7 +277,6 @@ export function HomeScreen() {
   return (
     <Screen className="screen--home">
       <HomeLoader scope={scope} />
-      <TrailerStage scope={scope} />
       <div className="home" ref={scope}>
         <Hero refForHero={heroRef} />
         <div className="rows">

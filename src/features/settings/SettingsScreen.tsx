@@ -5,7 +5,6 @@ import { Screen } from '../../app/AppShell';
 import { navigate, paths } from '../../app/router';
 import { LumioLogo } from '../../brand/LumioLogo';
 import { introProblem } from '../../brand/StartupIntro';
-import { platform } from '../../platform/platform';
 import { Button, Chip, Toggle } from '../../components/buttons/Button';
 import { Icon, type IconName } from '../../components/icons';
 import { Modal } from '../../components/overlays/Modal';
@@ -28,7 +27,7 @@ import {
 } from '../../stores/experience';
 import { libraryActions, libraryStore } from '../../stores/library';
 import { clearPlaybackHistory, getPlayback } from '../../stores/playback';
-import { preferencesStore, resetPreferences, setPreference, type Resolution, type SubtitleSize, type StartupAnimation, type SubtitlePosition, type TextSize, type TrailerMode, type TvPreview } from '../../stores/preferences';
+import { preferencesStore, resetPreferences, setPreference, type Resolution, type SubtitleSize, type StartupAnimation, type SubtitlePosition, type TextSize, type TvPreview } from '../../stores/preferences';
 import { sessionActions, sessionStore } from '../../stores/session';
 import { perfActions, perfStore } from '../../stores/performance';
 import type { PerfMode } from '../../performance/budget';
@@ -217,18 +216,6 @@ function DisplaySection() {
         onChange={(v) => setPreference('appearance', { startupAnimation: v })}
       />
       <Toggle checked={a.startupSound} label={t('settings.display.introSound')} description={t('settings.display.introSoundHint')} onChange={(v) => setPreference('appearance', { startupSound: v })} />
-      <Choice<TrailerMode>
-        rowId="pref-trailers"
-        label={t('settings.display.trailers')}
-        description={platform() === 'webos' ? t('settings.display.trailersHintWebos') : t('settings.display.trailersHint')}
-        value={a.trailers}
-        options={[
-          { value: 'sound', label: t('settings.trailers.sound') },
-          { value: 'muted', label: t('settings.trailers.muted') },
-          { value: 'off', label: t('settings.trailers.off') },
-        ]}
-        onChange={(v) => setPreference('appearance', { trailers: v })}
-      />
     </Group>
   );
 }

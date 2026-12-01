@@ -1866,59 +1866,10 @@
   padding: var(--space-3) var(--space-6);
 }
 
-/* ---------------------------------------------------------------- trailers */
 
-.trailer-stage {
-  position: absolute;
-  z-index: 0;
-  contain: strict;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: var(--hero-height);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 900ms var(--ease-standard);
-  overflow: hidden;
-  background: #000;
-}
 
-.trailer-stage.is-visible {
-  opacity: 1;
-}
 
-/* Behind a focused poster: the whole page background, dimmed so rows stay readable. */
-.trailer-stage--ambient {
-  position: fixed;
-  inset: 0;
-  height: auto;
-}
 
-.trailer-stage--ambient.is-visible {
-  opacity: 0.42;
-}
-
-/* Laid out small (640×360) and scaled to cover: light stream, player edges pushed out of view. */
-.trailer-stage__frame {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 640px;
-  height: 360px;
-  border: 0;
-  transform-origin: 50% 50%;
-  pointer-events: none;
-}
-
-.trailer-stage__shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(0deg, var(--color-bg) 0%, rgb(7 7 26 / 0.2) 40%, rgb(7 7 26 / 0) 70%);
-}
-
-.trailer-stage--ambient .trailer-stage__shade {
-  background: linear-gradient(0deg, var(--color-bg) 0%, rgb(7 7 26 / 0.55) 60%, rgb(7 7 26 / 0.35) 100%);
-}
 
 /* The hero's own artwork and the page background step aside while a trailer plays. */
 [data-trailer='hero'] .hero__art {
