@@ -40,6 +40,8 @@ struct RootView: View {
 struct MainTabs: View {
     @StateObject private var router = Router()
     @StateObject private var catalogs = CatalogStore()
+    @StateObject private var cast = CastService()
+    @State private var showRemote = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -56,11 +58,19 @@ struct MainTabs: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Tapping the open tab again starts it afresh: back to its first page.
             .id("\(router.tab)-\(router.resets[router.tab] ?? 0)")
-            FloatingTabBar(router: router)
-                .padding(.bottom, 6)
+            VStack(spacing: 12) {
+                CastBar { showRemote = true }
+                FloatingTabBar(router: router)
+            }
+            .padding(.bottom, 6)
         }
         .environmentObject(router)
         .environmentObject(catalogs)
+        .environmentObject(cast)
+        .onAppear { cast.start() }
+        .onDisappear { cast.stop() }
+        .sheet(isPresented: $showRemote) { CastRemote().environmentObject(cast) }
+        .onChange(of: cast.active) { _, tv in if tv != nil { showRemote = true } }
         .ignoresSafeArea(.keyboard)
     }
 }

@@ -122,10 +122,26 @@ export async function cloudSignInWithStremio(authKey: string): Promise<boolean> 
 const deviceName = () => (platform() === 'webos' ? 'LG TV' : platform() === 'android' ? 'Android TV' : 'Browser');
 const devicePlatform = () => (platform() === 'webos' ? 'webos' : platform() === 'android' ? 'android-tv' : 'web');
 
+/** TVs can receive "Play on TV" from the account's phones and tablets. */
+const castCapable = () => platform() === 'webos' || platform() === 'android';
+
 async function registerDevice() {
   if (cloudStore.getState().deviceId) return;
-  const row = await cloudClient.insert<{ id: string }>('devices', { name: deviceName(), platform: devicePlatform(), capabilities: { cast: false } });
+  const row = await cloudClient.insert<{ id: string }>('devices', { name: deviceName(), platform: devicePlatform(), capabilities: { cast: castCapable() } });
   cloudStore.setState({ deviceId: row.id });
+}
+
+/** This device's id in the account (registering it the first time). */
+export async function ensureDevice(): Promise<string | null> {
+  if (!cloudStore.getState().deviceId) await registerDevice().catch(() => undefined);
+  return cloudStore.getState().deviceId;
+}
+
+/** Tells the account this TV is on and can receive "Play on TV". */
+export async function markDeviceOnline(): Promise<void> {
+  const id = cloudStore.getState().deviceId;
+  if (!id) return;
+  await cloudClient.update('devices', id, { last_seen: new Date().toISOString(), capabilities: { cast: castCapable() } });
 }
 
 /* ------------------------------------------------------------------ sync */

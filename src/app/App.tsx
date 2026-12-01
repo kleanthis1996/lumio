@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { startCastReceiver } from '../stores/cast';
 import { PageLoader, Toasts } from '../components/feedback/Feedback';
 import { DetailsScreen } from '../features/details/DetailsScreen';
 import { DiscoverHub } from '../features/discover/DiscoverHub';
@@ -57,7 +58,7 @@ function screenKey(route: Route): string {
     case 'details':
       return `details:${route.type}:${route.id}`;
     case 'player':
-      return `player:${route.id}:${route.videoId}:${route.source ?? ''}:${route.fresh ? 'fresh' : ''}`;
+      return `player:${route.id}:${route.videoId}:${route.source ?? ''}:${route.fresh ? 'fresh' : ''}:${route.at ?? ''}`;
     case 'discover':
       // The Movies/Series filter changes the address but keeps the screen (and focus) in place.
       return `discover:${route.genre ?? ''}:${route.mood ?? ''}`;
@@ -153,6 +154,8 @@ export function App() {
   const cloudSignedIn = cloudStore.use((s) => !!s.session);
   const cloudProfile = cloudStore.use((s) => s.profile);
   useEffect(() => (booted && cloudSignedIn ? startCloudSync() : undefined), [booted, cloudSignedIn]);
+  // "Play on TV": TVs signed in to the LUMIO account listen for the account's phones and tablets.
+  useEffect(() => (booted && cloudSignedIn ? startCastReceiver() : undefined), [booted, cloudSignedIn]);
   useEffect(() => {
     if (!booted || !onboardedForCloud() || !cloudSignedIn || route.name === 'player' || route.name === 'onboarding') return;
     if (route.name === 'profiles') {
@@ -203,7 +206,7 @@ export function App() {
   if (!booted) content = <Splash status={status} />;
   else if (route.name === 'onboarding' || !onboarded || !chosenLanguage) content = <Onboarding />;
   else if (route.name === 'profiles') content = <ProfilesScreen />;
-  else if (route.name === 'player') content = <PlayerScreen key={key} type={route.type} id={route.id} videoId={route.videoId} source={route.source} fresh={route.fresh} />;
+  else if (route.name === 'player') content = <PlayerScreen key={key} type={route.type} id={route.id} videoId={route.videoId} source={route.source} fresh={route.fresh} at={route.at} />;
   else
     content = (
       <div className="app">

@@ -15,12 +15,14 @@ struct TrailerRequest: Identifiable {
 struct TitleView: View {
     let meta: MetaPreview
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var castService: CastService
     @Environment(\.dismiss) private var dismiss
     @State private var detail: MetaDetail?
     @State private var failed = false
     @State private var season: Int?
     @State private var play: PlayRequest?
     @State private var trailer: TrailerRequest?
+    @State private var castRequest: PlayRequest?
     @State private var similar: [MetaPreview] = []
     @State private var scrolled = false
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -74,6 +76,11 @@ struct TitleView: View {
         }
         .fullScreenCover(item: $trailer) { t in
             TrailerScreen(youtubeId: t.id)
+        }
+        .sheet(item: $castRequest) { r in
+            CastPicker(meta: r.meta, video: r.video, start: r.start) {}
+                .environmentObject(model)
+                .environmentObject(castService)
         }
     }
 
@@ -207,6 +214,11 @@ struct TitleView: View {
                 if let id = d.trailers.first {
                     roundButton("play.rectangle", label: tr("title.trailer")) {
                         trailer = TrailerRequest(id: id)
+                    }
+                }
+                if model.cloudSignedIn {
+                    roundButton("tv", label: tr("cast.title")) {
+                        castRequest = PlayRequest(meta: d, video: video, start: resumable ? progress?.position ?? 0 : 0)
                     }
                 }
             }

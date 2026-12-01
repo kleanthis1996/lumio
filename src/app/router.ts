@@ -20,7 +20,7 @@ export type Route =
   | { name: 'addons' }
   | { name: 'settings'; section?: string }
   | { name: 'profiles' }
-  | { name: 'player'; type: string; id: string; videoId: string; source?: string; fresh?: boolean };
+  | { name: 'player'; type: string; id: string; videoId: string; source?: string; fresh?: boolean; at?: number };
 
 export function parsePath(path: string): Route {
   const [pathname, query = ''] = path.split('?');
@@ -61,13 +61,19 @@ export function parsePath(path: string): Route {
     case 'settings':
       return { name: 'settings', section: parts[1] };
     case 'play':
-      return parts[1] && parts[2] ? { name: 'player', type: parts[1], id: parts[2], videoId: parts[3] ?? parts[2], source: q.get('source') ?? undefined, ...(q.get('fresh') === '1' ? { fresh: true } : {}) } : { name: 'home' };
+      return parts[1] && parts[2] ? { name: 'player', type: parts[1], id: parts[2], videoId: parts[3] ?? parts[2], source: q.get('source') ?? undefined, ...(q.get('fresh') === '1' ? { fresh: true } : {}), ...atParam(q.get('at')) } : { name: 'home' };
     default:
       return { name: 'home' };
   }
 }
 
 const enc = encodeURIComponent;
+
+/** `?at=<seconds>`: start here (sent from a phone: "Play on TV" continues where the phone was). */
+function atParam(v: string | null): { at?: number } {
+  const n = v === null ? NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 && n < 24 * 3600 ? { at: Math.floor(n) } : {};
+}
 
 export const paths = {
   home: () => '/',
@@ -88,6 +94,8 @@ export const paths = {
   settings: (section?: string) => (section ? `/settings/${enc(section)}` : '/settings'),
   player: (type: string, id: string, videoId?: string, source?: string) =>
     `/play/${enc(type)}/${enc(id)}${videoId && videoId !== id ? `/${enc(videoId)}` : ''}${source ? `?source=${enc(source)}` : ''}`,
+  /** Play from a given position (seconds), as asked by a phone. */
+  playerAt: (type: string, id: string, videoId: string | undefined, at: number) => `/play/${enc(type)}/${enc(id)}${videoId && videoId !== id ? `/${enc(videoId)}` : ''}?at=${Math.max(0, Math.floor(at))}`,
   /** "Start from beginning": position 0, and every remembered source choice for this title forgotten. */
   playerFresh: (type: string, id: string, videoId?: string) => `/play/${enc(type)}/${enc(id)}${videoId && videoId !== id ? `/${enc(videoId)}` : ''}?fresh=1`,
 };

@@ -73,7 +73,7 @@ function BackToExit() {
   return null;
 }
 
-export function PlayerScreen({ type, id, videoId, source, fresh }: { type: string; id: string; videoId: string; source?: string; fresh?: boolean }) {
+export function PlayerScreen({ type, id, videoId, source, fresh, at }: { type: string; id: string; videoId: string; source?: string; fresh?: boolean; at?: number }) {
   const { t } = useT();
   const meta = useMeta(type, id);
   const noSources = useActiveAddons().length === 0;
@@ -97,10 +97,10 @@ export function PlayerScreen({ type, id, videoId, source, fresh }: { type: strin
       </div>
     );
   }
-  return <Player key={`${id}|${videoId}|${source ?? ''}|${fresh ? 'fresh' : ''}`} meta={meta.data} requestedVideoId={videoId} forcedSource={fresh ? undefined : source} fresh={fresh} />;
+  return <Player key={`${id}|${videoId}|${source ?? ''}|${fresh ? 'fresh' : ''}|${at ?? ''}`} meta={meta.data} requestedVideoId={videoId} forcedSource={fresh ? undefined : source} fresh={fresh} at={at} />;
 }
 
-function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDetail; requestedVideoId: string; forcedSource?: string; fresh?: boolean }) {
+function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: MetaDetail; requestedVideoId: string; forcedSource?: string; fresh?: boolean; at?: number }) {
   const tr = useT();
   const { t } = tr;
   const { engine, orchestrator } = getPlayback();
@@ -120,6 +120,12 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
 
   const { video, startAt } = useMemo(() => {
     const lib = libraryStore.getState();
+    if (at !== undefined && !fresh) {
+      // Sent from a phone ("Play on TV"): this exact video, from where the phone was.
+      const isSeriesAt = meta.videos.length > 0 && meta.type !== 'movie';
+      const vAt: Video | null = isSeriesAt ? meta.videos.find((x) => x.id === requestedVideoId) ?? null : null;
+      return { video: vAt, startAt: at };
+    }
     const isSeries = meta.videos.length > 0 && meta.type !== 'movie';
     if (isSeries && requestedVideoId === meta.id) {
       const target = resolvePlayTarget(meta, lib.continueWatching.find((c) => c.metaId === meta.id), lib.progress, lib.watched);
@@ -141,7 +147,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh }: { meta: MetaDet
     const p = lib.progress[v?.id ?? meta.id];
     const resume = p && p.position > 30 && p.position / p.duration < 0.92 ? p.position : 0;
     return { video: v, startAt: resume };
-  }, [meta, requestedVideoId, fresh]);
+  }, [meta, requestedVideoId, fresh, at]);
   const next = useMemo(() => nextEpisode(meta, video), [meta, video]);
   const expected = useMemo(() => expectedContent(meta, video), [meta, video]);
   const videoId = video?.id ?? meta.id;
