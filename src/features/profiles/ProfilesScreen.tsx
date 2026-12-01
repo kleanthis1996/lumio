@@ -5,21 +5,12 @@ import { Icon } from '../../components/icons';
 import { LumioLogo } from '../../brand/LumioLogo';
 import { useT } from '../../i18n';
 import { navigate, paths } from '../../app/router';
-import { AVATARS, avatarColors, avatarImage, type AvatarId } from '../../cloud/avatars';
+import { AVATARS, type AvatarId } from '../../cloud/avatars';
+import { ProfilePicture } from '../../components/ProfilePicture';
 import { cloudStore, createProfile, listProfiles, selectProfile, setProfileAvatar, signOutOfCloud, type CloudProfile } from '../../stores/cloud';
 import { toast } from '../../stores/ui';
 
 const MAX_PROFILES = 6;
-
-/** A profile's picture, or its first letter when none was chosen. */
-export function ProfilePicture({ name, avatar, size = '10rem' }: { name: string; avatar?: AvatarId | null; size?: string }) {
-  const [a, b] = avatarColors(avatar);
-  return (
-    <span className="profile-picture" style={{ width: size, height: size, background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true">
-      {avatar ? <img src={avatarImage(avatar)} alt="" decoding="async" draggable={false} /> : <span className="profile-picture__letter">{name.trim().charAt(0).toUpperCase()}</span>}
-    </span>
-  );
-}
 
 /** The ten pictures, to choose with the remote. */
 function PicturePicker({ value, onPick, name }: { value: AvatarId | null; onPick: (a: AvatarId) => void; name: string }) {

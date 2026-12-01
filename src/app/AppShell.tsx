@@ -5,6 +5,8 @@ import { DemoBadge } from '../components/feedback/Feedback';
 import { Icon, type IconName } from '../components/icons';
 import { useT, type MessageKey } from '../i18n';
 import { addonStore, selectDemoActive } from '../stores/addons';
+import { cloudEnabled, cloudStore } from '../stores/cloud';
+import { ProfilePicture } from '../components/ProfilePicture';
 import { uiStore } from '../stores/ui';
 import { goBack, navigate, paths, routerStore, type Route } from './router';
 
@@ -48,6 +50,26 @@ function NavButton({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
+/** Who is watching: the profile's picture at the end of the bar; opens "Who's watching?". */
+function ProfileButton({ active }: { active: boolean }) {
+  const { t } = useT();
+  const signedIn = cloudStore.use((s) => !!s.session);
+  const profile = cloudStore.use((s) => s.profile);
+  if (!cloudEnabled() || !signedIn) return null;
+  return (
+    <button
+      type="button"
+      className={`topnav__profile ${active ? 'is-active' : ''}`}
+      onClick={() => navigate(paths.profiles())}
+      data-nav=""
+      data-nav-id="nav:profile"
+      aria-label={profile ? t('nav.profile', { name: profile.name }) : t('cloud.switchProfile')}
+    >
+      {profile ? <ProfilePicture name={profile.name} avatar={profile.avatar} size="3rem" /> : <Icon name="user" size="1.6em" />}
+    </button>
+  );
+}
+
 export function TopNav() {
   const route = routerStore.use((s) => s.route.name);
   const hidden = uiStore.use((s) => s.navHidden);
@@ -69,6 +91,7 @@ export function TopNav() {
           {END.map((item) => (
             <NavButton key={item.id} item={item} active={item.match.includes(route)} />
           ))}
+          <ProfileButton active={route === 'profiles'} />
         </div>
       </nav>
     </header>

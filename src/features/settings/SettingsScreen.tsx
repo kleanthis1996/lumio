@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { AVATAR_CREDIT } from '../../cloud/avatars';
-import { ProfilePicture } from '../profiles/ProfilesScreen';
+import { ProfilePicture } from '../../components/ProfilePicture';
 import { Screen } from '../../app/AppShell';
 import { navigate, paths } from '../../app/router';
 import { LumioLogo } from '../../brand/LumioLogo';

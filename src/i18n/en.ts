@@ -21,6 +21,7 @@ export const en = {
   'profiles.add': "Add profile",
   'profiles.signOut': "Sign out of LUMIO",
   'profiles.later': "Not now",
+  'nav.profile': "Profile: {name}. Switch profile",
   'settings.about.pictures': "Profile pictures: {credit}.",
   'profiles.choose': "Choose a profile to continue",
   'profiles.picture': "Picture",

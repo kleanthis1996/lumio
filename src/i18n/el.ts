@@ -19,6 +19,7 @@ export const el: Record<MessageKey, string> = {
   'profiles.add': "Προσθήκη προφίλ",
   'profiles.signOut': "Αποσύνδεση από το LUMIO",
   'profiles.later': "Όχι τώρα",
+  'nav.profile': "Προφίλ: {name}. Αλλαγή προφίλ",
   'settings.about.pictures': "Εικόνες προφίλ: {credit}.",
   'profiles.choose': "Επιλέξτε προφίλ για να συνεχίσετε",
   'profiles.picture': "Εικόνα",

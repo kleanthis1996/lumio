@@ -274,6 +274,27 @@ ol {
   margin-left: auto;
 }
 
+.topnav__profile {
+  display: grid;
+  place-items: center;
+  margin-left: var(--space-2);
+  padding: 0.2rem;
+  border-radius: 28%;
+  color: var(--color-text-muted);
+  transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.topnav__profile .profile-picture__letter {
+  font-size: 1.4rem;
+}
+
+.topnav__profile:focus,
+.topnav__profile:focus-visible {
+  outline: none;
+  transform: scale(1.08);
+  box-shadow: 0 0 0 0.2rem var(--lumio-ice), 0 0 1.25rem rgb(155 92 255 / 0.75);
+}
+
 .topnav .demo-badge {
   height: 2.25rem;
   padding: 0 var(--space-3);
