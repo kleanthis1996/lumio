@@ -2914,3 +2914,38 @@
 .cast-person__name {
   font-size: var(--text-sm);
 }
+
+/* Title page buttons: one height, one line each, never squeezed. */
+.screen--details .details__actions {
+  flex-wrap: nowrap;
+  gap: var(--space-4);
+}
+
+.screen--details .details__actions > * {
+  flex-shrink: 0;
+  height: 4.5rem;
+  white-space: nowrap;
+}
+
+.screen--details .details__actions .btn--lg:not(.btn--icon) {
+  padding: 0 var(--space-8);
+  font-size: var(--text-md);
+}
+
+.screen--details .details__actions .btn--icon {
+  width: 4.5rem;
+}
+
+.play-big {
+  min-height: 0;
+  padding: 0 var(--space-10) 0 var(--space-8);
+  gap: var(--space-4);
+}
+
+.play-big__verb {
+  font-size: var(--text-md);
+}
+
+.play-big__sub {
+  font-size: var(--text-xs);
+}

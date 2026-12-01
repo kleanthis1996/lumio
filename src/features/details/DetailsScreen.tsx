@@ -342,9 +342,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
               </Button>
             ) : null}
             {resumeProgress || target.verb === 'resume' ? (
-              <Button size="lg" variant="ghost" className="btn--outline" icon="restart" navId={`details:start-over:${m.id}`} onClick={() => navigate(paths.playerFresh(m.type, m.id, target.videoId))}>
-                {t('action.startOver')}
-              </Button>
+              <Button size="lg" variant="ghost" className="btn--outline" icon="restart" iconOnly label={t('action.startOver')} navId={`details:start-over:${m.id}`} onClick={() => navigate(paths.playerFresh(m.type, m.id, target.videoId))} />
             ) : null}
             {advanced ? <Button size="lg" variant="ghost" className="btn--outline" icon="sources" iconOnly label={t('sources.button')} navId={`details:sources:${m.id}`} onClick={() => setShowSources(true)} /> : null}
           </div>

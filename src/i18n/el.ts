@@ -33,7 +33,7 @@ export const el: Record<MessageKey, string> = {
   'details.awards': "Βραβεία",
   'details.noCast': "Δεν υπάρχουν πληροφορίες για τους ηθοποιούς.",
   'details.noSimilar': "Δεν υπάρχουν παρόμοιοι τίτλοι.",
-  'action.continueWatching': "Συνέχεια παρακολούθησης",
+  'action.continueWatching': "Συνέχεια",
   'nav.profile': "Προφίλ: {name}. Αλλαγή προφίλ",
   'settings.about.pictures': "Εικόνες προφίλ: {credit}.",
   'profiles.choose': "Επιλέξτε προφίλ για να συνεχίσετε",
