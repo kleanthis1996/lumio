@@ -71,3 +71,8 @@ automatically. After changing `src/core`, run `npm run build:core` and commit th
 
 This build was written without a Mac: the TypeScript side is tested, the Swift code has not
 been compiled yet. If Xcode shows errors on the first build, send them and they will be fixed.
+
+## Credits
+
+Profile pictures (same on TVs, iPhone and iPad): Twemoji by Twitter, Inc. and other contributors,
+CC BY 4.0 — see `public/avatars/CREDITS.txt`.

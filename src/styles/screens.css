@@ -2353,6 +2353,7 @@
 }
 
 /* ---------------------------------------------------------------- "Who's watching?" */
+/* Same design as iPhone and iPad: night sky, a planet rising at the bottom, large glowing tiles. */
 .profiles {
   position: absolute;
   inset: 0;
@@ -2360,23 +2361,45 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-10);
-  padding: var(--safe-y) var(--safe-x);
-  background: radial-gradient(ellipse at 50% 0%, rgb(155 92 255 / 0.18), transparent 60%), var(--color-bg);
+  gap: var(--space-8);
+  padding: calc(var(--safe-y) + 7rem) var(--safe-x) var(--safe-y);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 40% at 85% 0%, rgb(155 92 255 / 0.28), transparent 70%),
+    radial-gradient(ellipse 50% 50% at 10% 55%, rgb(76 91 255 / 0.14), transparent 70%),
+    var(--color-bg);
+}
+
+.profiles__planet {
+  position: absolute;
+  left: 50%;
+  bottom: -141vw;
+  width: 150vw;
+  height: 150vw;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: linear-gradient(180deg, #16143a, var(--lumio-midnight) 30%);
+  box-shadow:
+    0 -0.25rem 0 0 rgb(220 207 255 / 0.85),
+    0 -1rem 3rem 0.5rem rgb(155 92 255 / 0.55),
+    0 -3rem 9rem 4rem rgb(155 92 255 / 0.25);
+  pointer-events: none;
 }
 
 .profiles__logo {
   position: absolute;
-  top: var(--safe-y);
-  left: var(--safe-x);
+  top: calc(var(--safe-y) + 1rem);
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .profiles__panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-8);
-  width: min(70rem, 100%);
+  gap: var(--space-6);
+  width: min(90rem, 100%);
 }
 
 .profiles__panel .field {
@@ -2387,6 +2410,13 @@
   font-size: var(--text-3xl);
   font-weight: var(--font-weight-bold);
   text-align: center;
+}
+
+.profiles__subtitle {
+  margin-top: calc(-1 * var(--space-4));
+  font-size: var(--text-lg);
+  text-align: center;
+  color: var(--color-text-muted);
 }
 
 .profiles__note {
@@ -2400,6 +2430,35 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-8);
+  margin-top: var(--space-6);
+}
+
+.profile-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 24%;
+  color: #fff;
+}
+
+.profile-picture img {
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+}
+
+.profile-picture__letter {
+  font-size: 4.5rem;
+  font-weight: var(--font-weight-bold);
+}
+
+.profile-picture--add {
+  width: 10rem;
+  height: 10rem;
+  color: var(--color-text);
+  background: rgb(16 17 43 / 0.75);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.16);
 }
 
 .profile-tile {
@@ -2407,31 +2466,39 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-  width: 11rem;
+  width: 13rem;
   padding: var(--space-3);
   border-radius: var(--radius-lg);
   transition: transform var(--duration-base) var(--ease-standard);
 }
 
-.profile-tile__avatar {
-  display: grid;
-  place-items: center;
-  width: 9rem;
-  height: 9rem;
-  border-radius: var(--radius-lg);
-  font-size: 4rem;
-  font-weight: var(--font-weight-bold);
-  color: #fff;
-  background: var(--color-surface);
-  border: 3px solid transparent;
+.profile-tile__frame {
+  position: relative;
+  display: block;
+  border-radius: 24%;
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  transition: box-shadow var(--duration-base) var(--ease-standard);
 }
 
-.profile-tile__avatar--0 { background: linear-gradient(135deg, #9b5cff, #5b7bff); }
-.profile-tile__avatar--1 { background: linear-gradient(135deg, #ff6b9a, #9b5cff); }
-.profile-tile__avatar--2 { background: linear-gradient(135deg, #2fbf9b, #2f7bbf); }
-.profile-tile__avatar--3 { background: linear-gradient(135deg, #ffb02e, #ff6b4a); }
-.profile-tile__avatar--4 { background: linear-gradient(135deg, #5b7bff, #2fd2ff); }
-.profile-tile__avatar--5 { background: linear-gradient(135deg, #8a8fa3, #4b5063); }
+.profile-tile__frame > .profile-picture {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+/* The profile watching on this TV, and the one the remote is on: bright outline and violet glow. */
+.profile-tile.is-current .profile-tile__frame,
+.profile-tile:focus .profile-tile__frame {
+  box-shadow: 0 0 0 0.25rem var(--lumio-ice), 0 0 2.5rem 0.5rem rgb(155 92 255 / 0.75);
+}
+
+.profile-tile__edit {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 24%;
+  color: #fff;
+  background: rgb(7 7 26 / 0.45);
+}
 
 .profile-tile__name {
   font-size: var(--text-lg);
@@ -2443,23 +2510,43 @@
   white-space: nowrap;
 }
 
-.profile-tile--add .profile-tile__avatar {
-  color: var(--color-text-muted);
-  border: 3px dashed var(--color-border);
-  background: transparent;
-}
-
-.profile-tile:focus {
+.profile-tile:focus,
+.profile-tile:focus-visible {
   transform: scale(1.06);
-}
-
-.profile-tile:focus .profile-tile__avatar {
-  border-color: var(--color-focus);
+  /* The glow around the picture shows the focus; no second box around the whole tile. */
+  outline: none;
+  box-shadow: none;
 }
 
 .profile-tile:focus .profile-tile__name,
 .profile-tile.is-current .profile-tile__name {
   color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.profiles__pictures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
+  max-width: 80rem;
+}
+
+.profile-pick {
+  border-radius: 26%;
+  padding: 0.2rem;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.profile-pick.is-selected {
+  box-shadow: 0 0 0 0.2rem var(--lumio-ice), 0 0 1.5rem rgb(155 92 255 / 0.7);
+}
+
+.profile-pick:focus,
+.profile-pick:focus-visible {
+  transform: scale(1.1);
+  outline: none;
+  box-shadow: 0 0 0 0.25rem var(--color-focus), 0 0 1.5rem rgb(155 92 255 / 0.8);
 }
 
 .profiles__footer {

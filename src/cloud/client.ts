@@ -115,6 +115,13 @@ export class CloudClient {
     return (await this.json<T[]>(r))[0];
   }
 
+  /** Changes one row (`PATCH /rest/v1/<table>?id=eq.<id>`); row-level security limits it to the account's own rows. */
+  async update(table: string, id: string, values: Record<string, unknown>): Promise<void> {
+    const r = await this.call(`${this.o.url}/rest/v1/${encodeURIComponent(table)}?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(values) });
+    if (r.status === 401 || r.status === 403) throw new CloudError('refused');
+    if (!r.ok) throw new CloudError('server', `HTTP ${r.status}`);
+  }
+
   private async json<T>(r: Response): Promise<T> {
     if (r.status === 401 || r.status === 403) throw new CloudError('refused');
     if (!r.ok) throw new CloudError('server', `HTTP ${r.status}`);

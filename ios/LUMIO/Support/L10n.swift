@@ -26,6 +26,7 @@ func tr(_ key: String, _ values: [String: String] = [:]) -> String {
 enum Strings {
     static let en: [String: String] = [
         "common.tryAgain": "Try again",
+        "settings.pictureCredit": "Profile pictures: Twemoji by Twitter, CC BY 4.0.",
         "home.popularMovies": "Popular Movies",
         "home.popularSeries": "Popular Series",
         "home.discoverAll": "Browse films and series",
@@ -164,6 +165,7 @@ enum Strings {
 
     static let el: [String: String] = [
         "common.tryAgain": "Δοκιμάστε ξανά",
+        "settings.pictureCredit": "Εικόνες προφίλ: Twemoji by Twitter, CC BY 4.0.",
         "home.popularMovies": "Δημοφιλείς ταινίες",
         "home.popularSeries": "Δημοφιλείς σειρές",
         "home.discoverAll": "Περιηγηθείτε σε ταινίες και σειρές",

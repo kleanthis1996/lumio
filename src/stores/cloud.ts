@@ -1,5 +1,6 @@
 import { CloudClient, CloudError, type CloudSession } from '../cloud/client';
 import { applyRows, localRows, type LibraryRow, type ProgressRow } from '../cloud/librarySync';
+import { validAvatar, type AvatarId } from '../cloud/avatars';
 import { CLOUD_CONFIG, cloudConfigured } from '../config/cloud';
 import { platform } from '../platform/platform';
 import { createStore, is } from './createStore';
@@ -15,6 +16,8 @@ import { preferencesStore, restorePreferences } from './preferences';
 export interface CloudProfile {
   id: string;
   name: string;
+  /** Chosen picture (src/cloud/avatars.ts); absent = the first letter. */
+  avatar?: AvatarId | null;
 }
 
 interface CloudState {
@@ -41,7 +44,7 @@ export const cloudStore = createStore<CloudState>(
       pick: ({ session, profile, deviceId, lastSync, prefsAt }) => ({ session, profile, deviceId, lastSync, prefsAt }) as CloudState,
       restore: (raw) => {
         if (!is.record(raw)) return null;
-        const profile = is.record(raw.profile) && is.string(raw.profile.id) && is.string(raw.profile.name) ? { id: raw.profile.id, name: raw.profile.name } : null;
+        const profile = is.record(raw.profile) && is.string(raw.profile.id) && is.string(raw.profile.name) ? { id: raw.profile.id, name: raw.profile.name, avatar: validAvatar(raw.profile.avatar) } : null;
         const lastSync: Record<string, number> = {};
         if (is.record(raw.lastSync)) for (const [k, v] of Object.entries(raw.lastSync)) if (is.number(v)) lastSync[k] = v;
         return { session: validSession(raw.session), profile, deviceId: is.string(raw.deviceId) ? raw.deviceId : null, lastSync, prefsAt: is.number(raw.prefsAt) ? raw.prefsAt : 0 };
@@ -62,15 +65,28 @@ export const selectSignedIn = (s: CloudState) => !!s.session;
 /* ------------------------------------------------------------------ profiles */
 
 export async function listProfiles(): Promise<CloudProfile[]> {
-  const rows = await cloudClient.select<{ id: string; name: string }>('profiles', 'select=id,name&order=position.asc,created_at.asc');
-  return rows.filter((r) => is.string(r.id) && is.string(r.name)).map((r) => ({ id: r.id, name: r.name }));
+  const rows = await cloudClient.select<{ id: string; name: string; avatar?: unknown }>('profiles', 'select=id,name,avatar&order=position.asc,created_at.asc');
+  const list = rows.filter((r) => is.string(r.id) && is.string(r.name)).map((r) => ({ id: r.id, name: r.name, avatar: validAvatar(r.avatar) }));
+  // Keep this device's copy of the current profile up to date (name, picture changed elsewhere).
+  const current = cloudStore.getState().profile;
+  const fresh = current && list.find((p) => p.id === current.id);
+  if (fresh && (fresh.name !== current.name || fresh.avatar !== (current.avatar ?? null))) cloudStore.setState({ profile: fresh });
+  return list;
 }
 
-export async function createProfile(name: string): Promise<CloudProfile> {
+export async function createProfile(name: string, avatar?: AvatarId | null): Promise<CloudProfile> {
   const clean = name.trim().slice(0, 40);
   if (!clean) throw new CloudError('refused', 'empty name');
-  const row = await cloudClient.insert<{ id: string; name: string }>('profiles', { name: clean });
-  return { id: row.id, name: row.name };
+  const row = await cloudClient.insert<{ id: string; name: string; avatar?: unknown }>('profiles', { name: clean, ...(validAvatar(avatar) ? { avatar } : {}) });
+  return { id: row.id, name: row.name, avatar: validAvatar(row.avatar) };
+}
+
+/** Changes a profile's picture; every device sees it. */
+export async function setProfileAvatar(p: CloudProfile, avatar: AvatarId | null): Promise<CloudProfile> {
+  await cloudClient.update('profiles', p.id, { avatar: validAvatar(avatar) });
+  const next = { ...p, avatar: validAvatar(avatar) };
+  if (cloudStore.getState().profile?.id === p.id) cloudStore.setState({ profile: next });
+  return next;
 }
 
 /**

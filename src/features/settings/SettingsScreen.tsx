@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { AVATAR_CREDIT } from '../../cloud/avatars';
+import { ProfilePicture } from '../profiles/ProfilesScreen';
 import { Screen } from '../../app/AppShell';
 import { navigate, paths } from '../../app/router';
 import { LumioLogo } from '../../brand/LumioLogo';
@@ -334,6 +336,7 @@ function AboutSection() {
           </p>
         ) : null}
         <p className="footnote">{t('settings.about.legal')}</p>
+        <p className="footnote">{t('settings.about.pictures', { credit: AVATAR_CREDIT })}</p>
         <Button icon="refresh" onClick={() => (sessionActions.resetOnboarding(), navigate(paths.onboarding()))}>
           {t('settings.about.showWelcome')}
         </Button>
@@ -453,7 +456,7 @@ function CloudSection() {
       {signedIn ? (
         <>
           <div className="info-card">
-            <Icon name="user" size="1.75rem" />
+            {profile ? <ProfilePicture name={profile.name} avatar={profile.avatar} size="3.5rem" /> : <Icon name="user" size="1.75rem" />}
             <div>
               <strong>{profile ? t('cloud.signedIn', { profile: profile.name }) : t('cloud.signedInNoProfile')}</strong>
               <p>{syncing ? t('cloud.syncing') : lastError ? t('cloud.error') : last ? t('cloud.lastSync', { time: new Date(last).toLocaleString(locale === 'el' ? 'el-GR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) }) : t('cloud.never')}</p>

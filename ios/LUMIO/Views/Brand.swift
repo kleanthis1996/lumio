@@ -72,8 +72,9 @@ struct PlanetHorizon: View {
     }
 }
 
-/// Profile pictures: a fixed set (stored in the LUMIO account as a short name), drawn with
-/// Apple's colour emoji on a soft gradient, or the first letter when none was chosen.
+/// Profile pictures: a fixed set (stored in the LUMIO account as a short name), the same images
+/// as on the TVs (Assets: avatar-<id>; Twemoji by Twitter, CC BY 4.0) on a soft gradient, or the
+/// first letter when none was chosen.
 struct ProfileAvatar: View {
     let name: String
     let avatar: String?
@@ -105,7 +106,11 @@ struct ProfileAvatar: View {
             RoundedRectangle(cornerRadius: radius)
                 .fill(LinearGradient(colors: choice?.colors ?? [Theme.indigo, Theme.violet.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
             if let choice {
-                Text(choice.emoji).font(.system(size: size * 0.62))
+                Image("avatar-\(choice.id)")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: size * 0.78, height: size * 0.78)
             } else {
                 Text(String(name.prefix(1)).uppercased())
                     .font(.system(size: size * 0.42, weight: .semibold))

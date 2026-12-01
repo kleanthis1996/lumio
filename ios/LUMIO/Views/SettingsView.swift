@@ -46,7 +46,7 @@ struct SettingsView: View {
                     Text(tr("settings.about")).font(.title2.weight(.bold)).foregroundStyle(Theme.text)
                     GlassPanel {
                         VStack(spacing: 0) {
-                            row(icon: "info.circle", title: tr("settings.aboutLumio"), subtitle: tr("settings.notStremio"), value: tr("settings.version", ["v": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"]))
+                            row(icon: "info.circle", title: tr("settings.aboutLumio"), subtitle: tr("settings.notStremio") + " " + tr("settings.pictureCredit"), value: tr("settings.version", ["v": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"]))
                             divider
                             Button {
                                 confirmSignOut = true
