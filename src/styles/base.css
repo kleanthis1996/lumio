@@ -389,3 +389,54 @@ input[type='search']::-webkit-search-decoration {
   -webkit-appearance: none;
   appearance: none;
 }
+
+/* Top bar: LUMIO logo, the pages in one rounded bar (the open one in white), round
+   Search and Settings, then the profile picture. */
+.topnav__logo {
+  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: rgb(16 17 43 / 0.55);
+}
+
+.topnav__main {
+  margin-left: auto;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: rgb(16 17 43 / 0.7);
+  border: 1px solid rgb(220 207 255 / 0.12);
+}
+
+.topnav__main .topnav__item {
+  padding: 0 var(--space-6);
+}
+
+.topnav__main .topnav__item.is-active {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+.topnav__main .topnav__item.is-active:focus,
+.topnav__main .topnav__item:focus {
+  box-shadow: 0 0 0 0.2rem var(--lumio-midnight), 0 0 0 0.4rem var(--lumio-ice);
+}
+
+.topnav__end {
+  gap: var(--space-3);
+}
+
+.topnav__item--icon {
+  width: 3.75rem;
+  height: 3.75rem;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgb(16 17 43 / 0.7);
+  border: 1px solid rgb(220 207 255 / 0.12);
+  color: var(--color-text);
+}
+
+.topnav__item--icon.is-active {
+  background: var(--color-text);
+  color: var(--color-bg);
+}

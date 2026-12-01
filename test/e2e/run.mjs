@@ -335,13 +335,13 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.equal(await focusedId(), 'nav:movies', 'Up returns to the selected tab');
   });
 
-  it('Home holds only the hero (with a compact Continue card), Popular movies, Popular series and Categories', async () => {
+  it('Home holds the hero (Play, Details), Up Next, Popular movies, Popular series and Categories', async () => {
     await goto('/', 1500);
     const sections = await page.evaluate(() => [...document.querySelectorAll('.screen--home .rows > section')].map((s) => s.getAttribute('aria-label')));
-    assert.equal(sections.length, 3, `three rows under the hero (${sections})`);
-    assert.equal(sections[2], 'Categories');
-    assert.equal(await page.locator('.screen--home [data-nav-row="continue"]').count(), 0, 'no separate Continue Watching row');
-    assert.equal(await page.locator('.hero .hero-continue__card').count(), 1, 'the latest title sits in the hero');
+    assert.equal(sections.length, 4, `four rows under the hero (${sections})`);
+    assert.equal(sections[3], 'Categories');
+    assert.equal(await page.locator('.screen--home [data-nav-row="continue"]').count(), 1, 'Up Next row');
+    assert.equal(await page.locator('.hero [data-nav-id^="hero:"]').count(), 2, 'Play and Details only');
     await pressUntil('ArrowDown', (id) => id?.startsWith('category:'), 12);
     await press('Enter');
     await page.waitForSelector('.screen--discover-mood, .poster-grid', { timeout: 5000 });
@@ -353,7 +353,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await page.focus('[data-nav-id^="hero:play:"]');
     await press('ArrowDown');
     const id = await focusedId();
-    assert.ok(id?.startsWith('hero-continue:'), `Down from Play reaches Continue (${id})`);
+    assert.ok(id?.startsWith('continue:'), `Down from Play reaches Up Next (${id})`);
     await press('Enter');
     await page.waitForSelector('.screen--details', { timeout: 5000 });
     assert.match(await page.evaluate(() => location.hash), /^#\/details\//);
@@ -365,9 +365,9 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await goto('/', 1200);
     await page.focus('[data-nav-id^="hero:play:"]');
     await press('ArrowDown');
-    assert.ok((await focusedId())?.startsWith('hero-continue:'), `Down from Play reaches Continue (${await focusedId()})`);
+    assert.ok((await focusedId())?.startsWith('continue:'), `Down from Play reaches Up Next (${await focusedId()})`);
     const id = await focusedId();
-    const metaId = id.slice('hero-continue:'.length);
+    const metaId = id.slice('continue:'.length);
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:library')).data);
     // Long press: OK held down.
     await page.keyboard.down('Enter');
@@ -382,7 +382,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok(!after.continueWatching.some((c) => c.metaId === metaId), 'removed from Continue Watching');
     assert.deepEqual(after.list, before.list, 'My List untouched');
     assert.deepEqual(after.progress, before.progress, 'viewing progress untouched');
-    assert.equal(await page.locator(`[data-nav-id="hero-continue:${metaId}"]`).count(), 0);
+    assert.equal(await page.locator(`[data-nav-id="continue:${metaId}"]`).count(), 0);
   });
 
   it('Movies: compact genre line; the filter panel applies only with "Show results", Back discards', async () => {

@@ -2855,3 +2855,37 @@
 [data-effects='minimal'] .category-tile:focus {
   box-shadow: 0 0 0 2px var(--lumio-violet);
 }
+
+/* Home hero: "FEATURED" in violet, the title, a short facts line, white Play and dark Details. */
+.screen--home .hero__eyebrow {
+  font-size: var(--text-md);
+  color: var(--lumio-violet);
+  filter: brightness(1.25);
+}
+
+.screen--home .hero__facts span + span::before {
+  content: '·';
+}
+
+.screen--home .hero__actions .btn--primary {
+  background: var(--color-text);
+  color: var(--color-bg);
+  border-radius: var(--radius-md);
+}
+
+.screen--home .hero__actions .btn--primary:focus {
+  background: var(--color-text);
+  box-shadow: 0 0 0 0.2rem var(--lumio-midnight), 0 0 0 0.4rem var(--lumio-ice);
+}
+
+.screen--home .hero__details {
+  border-radius: var(--radius-md);
+  background: rgb(16 17 43 / 0.75);
+  border: 1.5px solid rgb(220 207 255 / 0.25);
+  color: var(--color-text);
+}
+
+.screen--home .hero__details:focus {
+  background: var(--color-text);
+  color: var(--color-bg);
+}

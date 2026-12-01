@@ -2,8 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { navigate, paths } from '../../app/router';
 import { Screen } from '../../app/AppShell';
 import { Button } from '../../components/buttons/Button';
-import { Artwork, LandscapeCard, PosterCard, useLongPress } from '../../components/cards/Cards';
-import { ProgressBar } from '../../components/feedback/Feedback';
+import { LandscapeCard, PosterCard } from '../../components/cards/Cards';
 import { Row } from '../../components/carousels/Row';
 import { Modal } from '../../components/overlays/Modal';
 import { EmptyState, ErrorState } from '../../components/feedback/Feedback';
@@ -34,7 +33,6 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
   const { t } = tr;
   const { item, status, refetch } = useFeatured(refForHero);
   const backdropPx = useArtWidth('backdrop');
-  const saved = libraryStore.use((s) => (item ? s.list.some((i) => i.id === item.id) : false));
   const hasContinue = libraryStore.use((s) => s.continueWatching.length > 0);
   if (status === 'error') {
     return (
@@ -49,7 +47,7 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
       {item.background ? <img className="hero__art" src={sizedImageUrl(item.background, backdropPx, 'backdrop')} alt="" fetchPriority="high" decoding="async" referrerPolicy="no-referrer" /> : null}
       <div className="hero__shade" />
       <div className="hero__content" data-nav-top="">
-        <span className="hero__eyebrow">{item.type === 'series' ? t('home.featuredSeries') : t('home.featuredFilm')}</span>
+        <span className="hero__eyebrow">{t('home.featured')}</span>
         <h1 className="hero__title">{item.name}</h1>
         <div className="hero__facts">
           {item.year ? <span>{item.releaseInfo ?? item.year}</span> : null}
@@ -63,25 +61,14 @@ function Hero({ refForHero }: { refForHero: CatalogRef | null }) {
           ) : null}
           {item.runtime && item.type === 'movie' ? <span>{item.runtime.replace('min', t('common.minutesShort'))}</span> : null}
         </div>
-        {item.description ? <p className="hero__synopsis">{item.description}</p> : null}
         <div className="hero__actions">
           <Button variant="primary" size="lg" icon="play" autoFocus navId={`hero:play:${item.id}`} onClick={() => navigate(paths.player(item.type, item.id))}>
             {t('action.play')}
           </Button>
-          <Button size="lg" icon="info" navId={`hero:info:${item.id}`} onClick={() => navigate(paths.details(item.type, item.id))}>
-            {t('action.moreInfo')}
-          </Button>
-          <Button
-            size="lg"
-            icon={saved ? 'check' : 'plus'}
-            navId={`hero:list:${item.id}`}
-            pressed={saved}
-            onClick={() => toast(libraryActions.toggle(item) ? t('list.added', { title: item.name }) : t('list.removed', { title: item.name }), 'success')}
-          >
-            {saved ? t('list.inList') : t('list.add')}
+          <Button size="lg" variant="secondary" className="hero__details" navId={`hero:info:${item.id}`} onClick={() => navigate(paths.details(item.type, item.id))}>
+            {t('action.details')}
           </Button>
         </div>
-        <HeroContinue />
       </div>
     </section>
   );
@@ -198,60 +185,15 @@ export function minutesLeft(p: { position: number; duration: number } | undefine
   return left > 0 ? left : null;
 }
 
-function HeroContinue() {
-  const tr = useT();
-  const { t } = tr;
-  const progress = libraryStore.use((s) => s.progress);
-  const { entries, open, menu } = useContinueMenu('hero-continue');
-  const latest = entries[0];
-  const ref = useLongPress(latest ? () => open(latest) : undefined);
-  if (!latest) return menu;
-  const ep = latest.season != null && latest.episode != null ? t('episode.short', { season: latest.season, episode: latest.episode }) : '';
-  const left = minutesLeft(progress[latest.videoId]);
-  const meta = [ep, left ? t('home.continue.left', { min: left }) : ''].filter(Boolean).join(' · ');
-  return (
-    <div className="hero-continue" data-nav-row="hero-continue">
-      <button
-        ref={ref}
-        type="button"
-        className="hero-continue__card"
-        data-nav=""
-        data-nav-id={`hero-continue:${latest.metaId}`}
-        data-long-press=""
-        // Opens the title page (Resume, Start from beginning, episodes), never plays straight away.
-        onClick={() => navigate(paths.details(latest.type, latest.metaId))}
-        aria-label={`${t('home.continue.label')}: ${latest.name}${meta ? `, ${meta}` : ''}. ${t('continue.longPressHint')}`}
-      >
-        <span className="hero-continue__thumb">
-          <Artwork src={latest.thumbnail ?? latest.background ?? latest.poster} alt="" shape="landscape" />
-          <ProgressBar value={progressFraction(progress[latest.videoId])} className="hero-continue__progress" />
-        </span>
-        <span className="hero-continue__text">
-          <span className="hero-continue__title">
-            <span className="hero-continue__label">{t('home.continue.short')}</span> {latest.name}
-          </span>
-          {meta ? <span className="hero-continue__meta">{meta}</span> : null}
-        </span>
-      </button>
-      {entries.length > 1 ? (
-        <button type="button" className="hero-continue__all" data-nav="" data-nav-id="hero-continue:all" onClick={() => navigate(paths.library('continue'))}>
-          {t('home.continue.all', { count: entries.length })}
-        </button>
-      ) : null}
-      {menu}
-    </div>
-  );
-}
-
 /** Full Continue Watching row (used in My List). */
-export function ContinueWatchingRow({ editable = false }: { editable?: boolean }) {
+export function ContinueWatchingRow({ editable = false, title }: { editable?: boolean; title?: string }) {
   const { t } = useT();
   const progress = libraryStore.use((s) => s.progress);
   const { entries, remove, open, menu } = useContinueMenu('continue');
   if (entries.length === 0) return null;
   return (
     <>
-      <Row rowId="continue" title={t('home.row.continue')} subtitle={editable ? undefined : t('continue.longPressHint')} shape="landscape" status="success">
+      <Row rowId="continue" title={title ?? t('home.row.continue')} subtitle={editable ? undefined : t('continue.longPressHint')} shape="landscape" status="success">
         {entries.map((c) => (
           <LandscapeCard
             key={c.metaId}
@@ -338,6 +280,7 @@ export function HomeScreen() {
       <div className="home" ref={scope}>
         <Hero refForHero={heroRef} />
         <div className="rows">
+          <ContinueWatchingRow title={tr.t('home.row.upNext')} />
           {plan.map((p, i) => (
             <CatalogRow key={p.id} plan={p} index={i} />
           ))}

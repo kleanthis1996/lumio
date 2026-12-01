@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { LumioMark } from '../brand/LumioLogo';
+import { LumioLogo } from '../brand/LumioLogo';
 import { Button } from '../components/buttons/Button';
 import { DemoBadge } from '../components/feedback/Feedback';
 import { Icon, type IconName } from '../components/icons';
@@ -33,18 +33,20 @@ const END: NavItem[] = [
 
 function NavButton({ item, active }: { item: NavItem; active: boolean }) {
   const { t } = useT();
+  // Search and Settings are round icon buttons; their name shows when selected.
   return (
     <button
       type="button"
-      className={`topnav__item ${active ? 'is-active' : ''}`}
+      className={`topnav__item ${item.icon ? 'topnav__item--icon' : ''} ${active ? 'is-active' : ''}`}
+      data-caption={item.icon ? t(item.key) : undefined}
       aria-current={active ? 'page' : undefined}
       onClick={() => navigate(item.path)}
       data-nav=""
       data-nav-id={`nav:${item.id}`}
       data-nav-preferred={active ? '' : undefined}
     >
-      {item.icon ? <Icon name={item.icon} size="1.35em" /> : null}
-      <span>{t(item.key)}</span>
+      {item.icon ? <Icon name={item.icon} size="1.6rem" /> : null}
+      <span className={item.icon ? 'sr-only' : undefined}>{t(item.key)}</span>
     </button>
   );
 }
@@ -78,7 +80,7 @@ export function TopNav() {
     <header className={`topnav ${hidden ? 'is-scrolled' : ''}`} data-nav-zone="nav">
       <nav className="topnav__bar" aria-label={t('nav.label')} data-nav-row="topnav">
         <span className="topnav__logo" aria-label="LUMIO">
-          <LumioMark size="2.9rem" />
+          <LumioLogo size="1.9rem" />
         </span>
         <div className="topnav__main">
           {MAIN.map((item) => (
