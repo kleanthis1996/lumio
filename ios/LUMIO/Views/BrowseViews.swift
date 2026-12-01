@@ -69,10 +69,14 @@ struct DiscoverView: View {
     @State private var loading = false
     @State private var failed = false
 
-    /// The first catalog of this kind that can filter by genre (Cinemeta's "Popular", for example).
+    /// The first catalog of this kind that can filter by genre (Cinemeta's "Popular", for example),
+    /// else the first one of this kind that can be shown as it is.
     private var source: (Addon, Addon.Catalog)? {
         for addon in model.addons {
             if let c = addon.catalogs.first(where: { $0.type == type && !($0.genres ?? []).isEmpty }) { return (addon, c) }
+        }
+        for addon in model.addons {
+            if let c = addon.catalogs.first(where: { $0.type == type && $0.browsable }) { return (addon, c) }
         }
         return nil
     }
@@ -88,7 +92,7 @@ struct DiscoverView: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(maxWidth: 420)
-                    if let src = source {
+                    if let src = source, !(src.1.genres ?? []).isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
                                 chip(tr("discover.all"), selected: genre == nil) { genre = nil }
@@ -112,7 +116,7 @@ struct DiscoverView: View {
             .background(ScreenBackground())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MetaPreview.self) { TitleView(meta: $0) }
-            .task(id: "\(type)|\(genre ?? "")") { await load() }
+            .task(id: "\(type)|\(genre ?? "")|\(model.addons.count)|\(source?.1.genres?.count ?? -1)") { await load() }
             .onChange(of: type) { _, _ in genre = nil }
         }
     }
@@ -130,7 +134,11 @@ struct DiscoverView: View {
     }
 
     private func load() async {
-        guard let src = source else { results = []; return }
+        guard let src = source else {
+            results = []
+            failed = model.addons.isEmpty
+            return
+        }
         let (addon, catalog) = src
         loading = true
         failed = false

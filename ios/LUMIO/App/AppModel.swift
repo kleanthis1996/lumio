@@ -87,6 +87,30 @@ final class AppModel: ObservableObject {
         addons = Keychain.getCodable([Addon].self, for: "addons") ?? []
         library = LocalFiles.load(LibraryData.self, from: libraryFile) ?? LibraryData()
         updatePhase()
+        // A list saved by an earlier version lacks genres and search: read the manifests again.
+        if addons.contains(where: { addon in addon.catalogs.contains { $0.genres == nil || $0.searchable == nil } }) {
+            Task { await refreshAddons() }
+        }
+    }
+
+    /// Reads every addon's manifest again from the addon itself (no Stremio sign-in needed):
+    /// new catalogs, genres and search appear without signing in again. An addon that can't be
+    /// reached keeps its saved description.
+    func refreshAddons() async {
+        let current = addons
+        guard !current.isEmpty else { return }
+        var updated: [Addon] = []
+        for addon in current {
+            guard let url = URL(string: addon.transportUrl), let manifest = try? await AddonClient.getJSON(url),
+                  let fresh = Addon.from(collectionItem: ["transportUrl": addon.transportUrl, "manifest": manifest]) else {
+                updated.append(addon)
+                continue
+            }
+            updated.append(fresh)
+        }
+        guard updated != addons else { return }
+        addons = updated
+        Keychain.setCodable(updated, for: "addons")
     }
 
     var profile: CloudProfile? { settings.profile }

@@ -109,6 +109,7 @@ struct HomeView: View {
             .ignoresSafeArea(edges: .top)
             .refreshable {
                 catalogs.reload()
+                await model.refreshAddons()
                 await model.syncNow()
             }
             }
