@@ -58,10 +58,8 @@ struct TitleView: View {
 
     /// The film's backdrop, fading into the night background.
     private var backdrop: some View {
-        RemoteImage(url: (detail?.preview ?? meta).background ?? meta.poster)
+        FillImage(url: (detail?.preview ?? meta).background ?? meta.poster)
             .frame(height: sizeClass == .regular ? 720 : 460)
-            .frame(maxWidth: .infinity)
-            .clipped()
             .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.55), .clear, Theme.midnight.opacity(0.6), Theme.midnight], startPoint: .top, endPoint: .bottom))
             .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.7), .clear], startPoint: .leading, endPoint: .center))
     }

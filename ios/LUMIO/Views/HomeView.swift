@@ -68,10 +68,11 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            GeometryReader { outer in
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
                     let rows = CatalogStore.rows(for: model.addons)
-                    HeroCarousel(row: rows.first)
+                    HeroCarousel(row: rows.first, width: outer.size.width, topInset: outer.safeAreaInsets.top)
                     if model.settings.showContinue && !model.library.continueWatching.isEmpty {
                         VStack(alignment: .leading, spacing: 14) {
                             SectionTitle(title: tr("home.continue"))
@@ -105,9 +106,11 @@ struct HomeView: View {
                 }
                 .padding(.bottom, 130)
             }
+            .ignoresSafeArea(edges: .top)
             .refreshable {
                 catalogs.reload()
                 await model.syncNow()
+            }
             }
             .background(ScreenBackground())
             .toolbar(.hidden, for: .navigationBar)
@@ -125,6 +128,9 @@ struct HomeView: View {
 /// artwork, changing every 8 seconds.
 struct HeroCarousel: View {
     let row: CatalogStore.Row?
+    /// Screen width and the status bar's height: the banner is laid out to exactly this width.
+    let width: CGFloat
+    let topInset: CGFloat
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var catalogs: CatalogStore
     @State private var index = 0
@@ -140,26 +146,29 @@ struct HeroCarousel: View {
     var body: some View {
         ZStack(alignment: .top) {
             if items.isEmpty {
-                Color.clear.frame(height: 160)
+                Color.clear.frame(height: 110 + topInset)
             } else {
                 TabView(selection: $index) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                         slide(details[item.id]?.preview ?? item, detail: details[item.id])
+                            .frame(width: width, height: heroHeight)
                             .tag(i)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .frame(height: 560)
+                .frame(width: width, height: heroHeight)
                 HStack(spacing: 8) {
                     ForEach(0..<items.count, id: \.self) { i in
                         Circle().fill(i == index ? Theme.text : Theme.text.opacity(0.35)).frame(width: 8, height: 8)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 528)
+                .frame(width: width)
+                .padding(.top, heroHeight - 30)
             }
             TopBar()
+                .padding(.top, topInset)
         }
+        .frame(width: width)
         .task(id: row?.id) {
             if let row { await catalogs.load(row) }
         }
@@ -186,11 +195,11 @@ struct HeroCarousel: View {
         }
     }
 
+    private var heroHeight: CGFloat { min(640, max(460, width * 0.62)) + topInset }
+
     private func slide(_ meta: MetaPreview, detail: MetaDetail?) -> some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: meta.background ?? meta.poster)
-                .frame(maxWidth: .infinity, maxHeight: 560)
-                .clipped()
+            FillImage(url: meta.background ?? meta.poster)
                 .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.85), Theme.midnight.opacity(0.1), .clear], startPoint: .leading, endPoint: .trailing))
                 .overlay(LinearGradient(colors: [.clear, .clear, Theme.midnight], startPoint: .top, endPoint: .bottom))
             VStack(alignment: .leading, spacing: 14) {
@@ -198,7 +207,7 @@ struct HeroCarousel: View {
                     .font(.footnote.weight(.semibold))
                     .tracking(4)
                     .foregroundStyle(Theme.accent)
-                TitleLogo(meta: meta, maxWidth: 420, maxHeight: 140)
+                TitleLogo(meta: meta, maxWidth: min(420, width - 64), maxHeight: 130)
                 if !meta.genres.isEmpty {
                     Text(meta.genres.prefix(3).joined(separator: "  ·  "))
                         .font(.body)
@@ -209,7 +218,7 @@ struct HeroCarousel: View {
                         .font(.body)
                         .foregroundStyle(Theme.text.opacity(0.9))
                         .lineLimit(2)
-                        .frame(maxWidth: 440, alignment: .leading)
+                        .frame(maxWidth: min(460, width - 64), alignment: .leading)
                 }
                 HStack(spacing: 14) {
                     Button {
@@ -236,7 +245,9 @@ struct HeroCarousel: View {
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 64)
+            .frame(maxWidth: width, alignment: .leading)
         }
+        .frame(width: width, height: heroHeight)
     }
 
     private func isNew(_ meta: MetaPreview) -> Bool {

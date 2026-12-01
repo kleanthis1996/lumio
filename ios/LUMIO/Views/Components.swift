@@ -17,6 +17,17 @@ struct RemoteImage: View {
     }
 }
 
+/// A picture that fills exactly the space it is given (cropped, never wider than the screen).
+struct FillImage: View {
+    let url: URL?
+
+    var body: some View {
+        Color.clear
+            .overlay(RemoteImage(url: url))
+            .clipped()
+    }
+}
+
 struct PosterCard: View {
     let meta: MetaPreview
     var width: CGFloat = 150
