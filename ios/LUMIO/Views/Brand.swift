@@ -347,8 +347,7 @@ struct ScrollOffsetReader: View {
     }
 }
 
-/// The header pinned at the top of a page: see-through over the film's picture, on a dark
-/// background once the page has scrolled.
+/// The header pinned at the top of a page, on a soft dark fade so it stays readable over pictures.
 struct PinnedHeader<Content: View>: View {
     let scrolled: Bool
     let topInset: CGFloat
@@ -359,17 +358,16 @@ struct PinnedHeader<Content: View>: View {
             .padding(.top, topInset)
             .padding(.bottom, 10)
             .background {
-                ZStack {
-                    LinearGradient(colors: [Theme.midnight.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
-                    if scrolled {
-                        Theme.midnight.opacity(0.94)
-                            .overlay(alignment: .bottom) {
-                                Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1)
-                            }
-                            .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
-                    }
-                }
-                .animation(.easeOut(duration: 0.2), value: scrolled)
+                // Always a soft dark fade behind the header, reaching a little below it, so the
+                // logo and buttons never mix with the picture underneath; stronger once scrolled.
+                LinearGradient(stops: [
+                    .init(color: Theme.midnight.opacity(scrolled ? 0.97 : 0.88), location: 0),
+                    .init(color: Theme.midnight.opacity(scrolled ? 0.9 : 0.6), location: 0.55),
+                    .init(color: Theme.midnight.opacity(0), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -48)
+                .allowsHitTesting(false)
+                .animation(.easeOut(duration: 0.25), value: scrolled)
             }
     }
 }
