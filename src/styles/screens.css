@@ -2804,3 +2804,54 @@
 .play-big__sub {
   font-size: var(--text-xs);
 }
+
+/* Home: "Explore by Category" tiles: a line icon over a short name, evenly sized. */
+.category-track {
+  gap: var(--space-5);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.category-tile {
+  flex: 0 0 15rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  height: 11rem;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, rgb(27 26 69 / 0.75), rgb(16 17 43 / 0.75));
+  border: 1.5px solid rgb(220 207 255 / 0.16);
+  color: var(--color-text);
+  text-align: center;
+  transition: transform var(--duration-fast), border-color var(--duration-fast), background var(--duration-fast);
+}
+
+.category-tile .icon {
+  color: var(--lumio-ice);
+}
+
+.category-tile__label {
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.category-tile:focus {
+  outline: none;
+  transform: scale(var(--focus-scale));
+  border-color: var(--lumio-ice);
+  background: linear-gradient(180deg, rgb(155 92 255 / 0.45), rgb(76 91 255 / 0.25));
+  box-shadow: 0 0 0 2px var(--lumio-violet), 0 0 2rem rgb(155 92 255 / 0.5);
+}
+
+.category-tile:focus .icon {
+  color: var(--color-text);
+}
+
+[data-effects='standard'] .category-tile:focus,
+[data-effects='minimal'] .category-tile:focus {
+  box-shadow: 0 0 0 2px var(--lumio-violet);
+}

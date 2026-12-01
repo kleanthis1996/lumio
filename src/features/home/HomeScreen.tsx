@@ -285,15 +285,13 @@ function CategoriesRow() {
   return (
     <section className="row row--categories" data-nav-row-section="" aria-label={t('home.row.categories')}>
       <header className="row__header">
-        <h2 className="row__title">{t('home.row.categories')}</h2>
+        <h2 className="row__title">{t('home.row.explore')}</h2>
       </header>
       <div className="row__track category-track" data-nav-row="home-categories" data-nav-scroll="x">
         {moods.map((m) => (
-          <button key={m.id} type="button" className="mood-tile mood-tile--compact" data-nav="" data-nav-id={`category:${m.id}`} onClick={() => navigate(paths.discover(undefined, undefined, m.id))}>
-            <span className="mood-tile__emoji" aria-hidden="true">
-              {m.emoji}
-            </span>
-            <span className="mood-tile__label">{t(m.label)}</span>
+          <button key={m.id} type="button" className="category-tile" data-nav="" data-nav-id={`category:${m.id}`} onClick={() => navigate(paths.discover(undefined, undefined, m.id))}>
+            <Icon name={m.icon} size="2.75rem" />
+            <span className="category-tile__label">{t(m.short)}</span>
           </button>
         ))}
       </div>

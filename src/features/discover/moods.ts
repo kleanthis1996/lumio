@@ -10,20 +10,24 @@ import type { MessageKey } from '../../i18n';
 export interface Mood {
   id: string;
   emoji: string;
+  /** Line icon for the Home category tiles. */
+  icon: 'clapper' | 'bolt' | 'heart' | 'bear' | 'planet' | 'masks' | 'detective' | 'ghost' | 'doc';
+  /** Short category name ("Comedy") for the Home tiles. */
+  short: MessageKey;
   label: MessageKey;
   genres: string[];
 }
 
 export const MOODS: Mood[] = [
-  { id: 'laugh', emoji: '😂', label: 'mood.laugh', genres: ['Comedy'] },
-  { id: 'thrill', emoji: '⚡', label: 'mood.thrill', genres: ['Action', 'Thriller', 'Adventure'] },
-  { id: 'love', emoji: '❤️', label: 'mood.love', genres: ['Romance'] },
-  { id: 'family', emoji: '🧸', label: 'mood.family', genres: ['Family', 'Animation'] },
-  { id: 'mind', emoji: '🪐', label: 'mood.mind', genres: ['Sci-Fi', 'Fantasy', 'Mystery'] },
-  { id: 'story', emoji: '🎭', label: 'mood.story', genres: ['Drama'] },
-  { id: 'crime', emoji: '🕵️', label: 'mood.crime', genres: ['Crime'] },
-  { id: 'scary', emoji: '👻', label: 'mood.scary', genres: ['Horror'] },
-  { id: 'real', emoji: '🌍', label: 'mood.real', genres: ['Documentary', 'Biography', 'History'] },
+  { id: 'laugh', icon: 'clapper', short: 'category.comedy', emoji: '😂', label: 'mood.laugh', genres: ['Comedy'] },
+  { id: 'thrill', icon: 'bolt', short: 'category.action', emoji: '⚡', label: 'mood.thrill', genres: ['Action', 'Thriller', 'Adventure'] },
+  { id: 'love', icon: 'heart', short: 'category.romance', emoji: '❤️', label: 'mood.love', genres: ['Romance'] },
+  { id: 'family', icon: 'bear', short: 'category.family', emoji: '🧸', label: 'mood.family', genres: ['Family', 'Animation'] },
+  { id: 'mind', icon: 'planet', short: 'category.scifi', emoji: '🪐', label: 'mood.mind', genres: ['Sci-Fi', 'Fantasy', 'Mystery'] },
+  { id: 'story', icon: 'masks', short: 'category.drama', emoji: '🎭', label: 'mood.story', genres: ['Drama'] },
+  { id: 'crime', icon: 'detective', short: 'category.crime', emoji: '🕵️', label: 'mood.crime', genres: ['Crime'] },
+  { id: 'scary', icon: 'ghost', short: 'category.horror', emoji: '👻', label: 'mood.scary', genres: ['Horror'] },
+  { id: 'real', icon: 'doc', short: 'category.documentary', emoji: '🌍', label: 'mood.real', genres: ['Documentary', 'Biography', 'History'] },
 ];
 
 export type DiscoverType = 'all' | 'movie' | 'series';

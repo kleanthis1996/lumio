@@ -24,7 +24,7 @@ export function DiscoverHub({ type: routeType, genre, mood: moodId }: { type?: s
     const known = MOODS.find((m) => m.id === moodId);
     if (known) return known;
     // A single genre (e.g. from Search) behaves like a mood.
-    return genre ? { id: `genre:${genre}`, emoji: '🎬', label: 'nav.discover', genres: [genre] } : null;
+    return genre ? { id: `genre:${genre}`, emoji: '🎬', icon: 'clapper', short: 'nav.discover', label: 'nav.discover', genres: [genre] } : null;
   }, [moodId, genre]);
 
   if (addons.length === 0) return <NoSources />;
