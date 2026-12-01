@@ -64,10 +64,13 @@ final class RealtimeSocket {
             return
         }
         let jr = String(ref + 1)
-        push(topic, "phx_join", [
-            "config": ["broadcast": ["ack": false, "self": false], "presence": ["key": ""], "postgres_changes": [Any](), "private": true],
-            "access_token": token,
-        ], joinRef: jr)
+        let config: JSONObject = [
+            "broadcast": ["ack": false, "self": false] as JSONObject,
+            "presence": ["key": ""] as JSONObject,
+            "postgres_changes": [Any](),
+            "private": true,
+        ]
+        push(topic, "phx_join", ["config": config, "access_token": token], joinRef: jr)
         pendingJoin = jr
         heartbeat?.cancel()
         heartbeat = Task { [weak self] in
