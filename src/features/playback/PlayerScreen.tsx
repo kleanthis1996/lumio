@@ -282,7 +282,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
         const memory = libraryStore.getState().subtitleMemory[videoId];
         const bad = memory && memory.cand === current?.id ? new Set(memory.bad) : null;
         const skip = new Set([...(mode === 'retry' ? triedSubs.current : []), ...(bad ? ranked.filter((s) => bad.has(shortHash(s.url))).map((s) => s.url) : [])]);
-        const found = await findFittingSubtitle(ranked, playerStore.getState().engine.duration, { skip, limit: mode === 'retry' ? 4 : 5 });
+        const found = await findFittingSubtitle(ranked, playerStore.getState().engine.duration, { skip, limit: mode === 'retry' ? 6 : 10 });
         if (found) {
           triedSubs.current.add(found.sub.url);
           setSubtitle(found.sub);
@@ -388,7 +388,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
       return;
     }
     let cancelled = false;
-    loadCues(subtitle.url)
+    loadCues(subtitle.url, fetch, subtitle.lang)
       .then((cues) => {
         if (cancelled) return;
         const timing = assessTiming(cues, playerStore.getState().engine.duration);

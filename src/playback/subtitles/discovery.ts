@@ -96,15 +96,36 @@ const cache = new Map<string, Promise<Cue[]>>();
 const CACHE_MAX = 24;
 const TIMEOUT_MS = 8000;
 
+/**
+ * Subtitle files are often not UTF-8: Greek ones are usually Windows-1253 (or ISO-8859-7),
+ * Western ones Windows-1252. Reads UTF-8 / UTF-16 when the file says so, otherwise the
+ * language's usual legacy encoding, so Greek letters never turn into symbols.
+ */
+export function decodeSubtitleText(bytes: Uint8Array, lang?: string): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new globalThis.TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new globalThis.TextDecoder('utf-16be').decode(bytes.subarray(2));
+  try {
+    return new globalThis.TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    const iso1 = lang ? toIso1(lang) : '';
+    const legacy = iso1 === 'el' ? 'windows-1253' : iso1 === 'ru' || iso1 === 'bg' || iso1 === 'sr' || iso1 === 'uk' ? 'windows-1251' : iso1 === 'tr' ? 'windows-1254' : iso1 === 'ar' ? 'windows-1256' : iso1 === 'he' ? 'windows-1255' : ['pl', 'cs', 'hu', 'ro', 'hr', 'sk', 'sl'].includes(iso1) ? 'windows-1250' : 'windows-1252';
+    try {
+      return new globalThis.TextDecoder(legacy).decode(bytes);
+    } catch {
+      return new globalThis.TextDecoder('utf-8').decode(bytes);
+    }
+  }
+}
+
 /** Downloads and parses one subtitle file (cached by URL, 8 s timeout, 2 MB cap). */
-export function loadCues(url: string, fetcher: typeof fetch = fetch): Promise<Cue[]> {
+export function loadCues(url: string, fetcher: typeof fetch = fetch, lang?: string): Promise<Cue[]> {
   const hit = cache.get(url);
   if (hit) return hit;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const p = fetcher(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal })
-    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
-    .then(parseSubtitles)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    .then((buf) => parseSubtitles(decodeSubtitleText(new Uint8Array(buf.byteLength > 2_000_000 ? buf.slice(0, 2_000_000) : buf), lang)))
     .finally(() => clearTimeout(timer));
   p.catch(() => cache.delete(url));
   cache.set(url, p);
@@ -112,28 +133,36 @@ export function loadCues(url: string, fetcher: typeof fetch = fetch): Promise<Cu
   return p;
 }
 
+/** Files checked at the same time (fast on TVs, gentle on the subtitle sites). */
+const BATCH = 3;
+
 /**
- * Tries candidates in order (at most `limit`), one at a time, and returns the first whose
- * timing fits the video — corrected when that is reliable. Unreachable or unfit files are
- * skipped. `skip` excludes files already tried ("Try other subtitles").
+ * Tries candidates in rank order (at most `limit`, default 10), a few at a time, and returns the
+ * best-ranked one whose timing fits the video — corrected when that is reliable. Unreachable or
+ * unfit files are skipped. `skip` excludes files already tried ("Try other subtitles").
  */
 export async function findFittingSubtitle(
   ranked: Subtitle[],
   durationSec: number,
   opts: { skip?: Set<string>; limit?: number; signal?: AbortSignal; fetcher?: typeof fetch } = {},
 ): Promise<LoadedSubtitle | null> {
-  let tried = 0;
-  for (const sub of ranked) {
+  const todo = ranked.filter((s) => !opts.skip?.has(s.url)).slice(0, opts.limit ?? 10);
+  for (let i = 0; i < todo.length; i += BATCH) {
     if (opts.signal?.aborted) return null;
-    if (opts.skip?.has(sub.url)) continue;
-    if (tried++ >= (opts.limit ?? 5)) break;
-    try {
-      const cues = await loadCues(sub.url, opts.fetcher);
-      const timing = assessTiming(cues, durationSec);
-      if (timing.ok) return { sub, cues: scaleCues(cues, timing.scale), timing };
-    } catch {
-      /* unreachable or unreadable: try the next one */
-    }
+    const batch = todo.slice(i, i + BATCH);
+    const results = await Promise.all(
+      batch.map(async (sub) => {
+        try {
+          const cues = await loadCues(sub.url, opts.fetcher, sub.lang);
+          const timing = assessTiming(cues, durationSec);
+          return timing.ok ? { sub, cues: scaleCues(cues, timing.scale), timing } : null;
+        } catch {
+          return null; // unreachable or unreadable: the next one
+        }
+      }),
+    );
+    const hit = results.find((r) => r !== null);
+    if (hit) return hit;
   }
   return null;
 }

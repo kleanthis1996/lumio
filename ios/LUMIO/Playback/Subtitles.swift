@@ -67,7 +67,7 @@ final class SubtitleController: ObservableObject {
         }
         searching = true
         defer { searching = false }
-        for ref in candidates.prefix(5) {
+        for ref in candidates.prefix(10) {
             tried.insert(ref.url)
             guard let raw = await AddonClient.subtitleText(ref.url), let fitted = LumioCore.shared.prepareSubtitle(raw, duration: duration) else { continue }
             // The viewer chose something else meanwhile.

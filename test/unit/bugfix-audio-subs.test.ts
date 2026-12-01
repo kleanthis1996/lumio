@@ -186,3 +186,34 @@ describe('commentary picked when the main soundtrack cannot be played on the dev
     assert.equal(audioNeeds({ ...base, quality: { audio: 'ac3' } } as never), null);
   });
 });
+
+describe('Greek subtitle files in old encodings', () => {
+  it('reads Windows-1253 Greek as Greek, and UTF-8 / UTF-16 as they are', async () => {
+    const { decodeSubtitleText } = await import('../../src/playback/subtitles/discovery');
+    // "Καλημέρα" in Windows-1253.
+    const cp1253 = new Uint8Array([0xca, 0xe1, 0xeb, 0xe7, 0xec, 0xdd, 0xf1, 0xe1]);
+    assert.equal(decodeSubtitleText(cp1253, 'gre'), 'Καλημέρα');
+    assert.equal(decodeSubtitleText(cp1253, 'el'), 'Καλημέρα');
+    assert.equal(decodeSubtitleText(new TextEncoder().encode('Καλημέρα'), 'el'), 'Καλημέρα');
+    const utf16 = new Uint8Array([0xff, 0xfe, ...[...'Γεια'].flatMap((c) => [c.charCodeAt(0) & 0xff, c.charCodeAt(0) >> 8])]);
+    assert.equal(decodeSubtitleText(utf16, 'el'), 'Γεια');
+    // Western files in Windows-1252: "café".
+    assert.equal(decodeSubtitleText(new Uint8Array([0x63, 0x61, 0x66, 0xe9]), 'fr'), 'café');
+  });
+
+  it('checks up to ten Greek files, a few at a time, and keeps the best-ranked that fits', async () => {
+    const { findFittingSubtitle } = await import('../../src/playback/subtitles/discovery');
+    const lines = (n: number, end: number) => Array.from({ length: n }, (_, i) => `${i + 1}\n${t(i * (end / n))} --> ${t(i * (end / n) + 2)}\nΓραμμή ${i}\n`).join('\n');
+    const t = (sec: number) => new Date(sec * 1000).toISOString().slice(11, 23).replace('.', ',');
+    const bodies = new Map<string, string>();
+    const ranked = Array.from({ length: 12 }, (_, i) => {
+      const url = `https://x/el${i}.srt`;
+      bodies.set(url, i === 8 || i === 9 ? lines(300, 5600) : lines(5, 100));
+      return { id: `el${i}`, url, lang: 'ell', addonId: 'a', addonName: 'A' };
+    });
+    const fetcher = (async (url: string) => new Response(bodies.get(url))) as unknown as typeof fetch;
+    const found = await findFittingSubtitle(ranked, 6000, { fetcher });
+    assert.equal(found?.sub.id, 'el8', 'the 9th file fits: found, and the better-ranked of the two');
+    assert.equal(await findFittingSubtitle(ranked, 6000, { fetcher, limit: 8 }), null);
+  });
+});
