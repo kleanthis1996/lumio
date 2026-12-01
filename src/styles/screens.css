@@ -2889,3 +2889,19 @@
   background: var(--color-text);
   color: var(--color-bg);
 }
+
+/* Home loader: covers the page (and the top bar) until what's on screen is ready. */
+.home-loader {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-rail) + 5);
+  display: grid;
+  place-items: center;
+  background: var(--lumio-midnight);
+  transition: opacity 250ms var(--ease-standard);
+}
+
+.home-loader.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}

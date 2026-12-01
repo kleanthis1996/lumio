@@ -38,11 +38,14 @@ const pressUntil = async (key, predicate, max = 10) => {
   }
   assert.ok(predicate(await focusedId()), `could not reach target with ${key}; focused ${await focusedId()}`);
 };
+/** Home's loader (first visit after opening / "Who's watching?") is gone: the remote works again. */
+const homeReady = (p = page) => p.waitForSelector('[data-testid="home-loader"]', { state: 'detached', timeout: 15000 });
 const goto = async (path, ms = 900) => {
   await page.evaluate((p) => {
     location.hash = p;
   }, path);
   await wait(ms);
+  await homeReady();
 };
 /** Shows the player controls (as moving the remote would), then opens "Subtitles & audio". */
 const openTracks = async () => {
@@ -91,6 +94,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.deepEqual(await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('.startup-intro__video')); return [cs.transform, cs.opacity]; }), ['none', '1']);
     await page.keyboard.press('Escape');
     await introGone();
+    await homeReady();
     assert.equal(await page.evaluate(() => location.hash.includes('onboarding') || location.hash === ''), true, 'the skip key did nothing else');
   });
 
@@ -117,7 +121,10 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await pressUntil('ArrowDown', (id) => ['onboarding:demo', 'onboarding:skip', 'onboarding:back'].includes(id));
     await pressUntil('ArrowLeft', (id) => id === 'onboarding:demo');
     await press('Enter');
-    await page.waitForSelector('.hero__title', { timeout: 6000 });
+    await page.waitForSelector('[data-testid="home-loader"]', { timeout: 6000 });
+    assert.ok(await page.isVisible('[data-testid="home-loader"]'), 'Home stays covered until it is ready');
+    await homeReady();
+    assert.ok(await page.isVisible('.hero__title'));
     await waitForFocus((id) => id?.startsWith('hero:play'));
     assert.ok(await page.isVisible('.demo-badge'), 'demo content is labelled');
   });
@@ -162,6 +169,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await page.waitForSelector('text=In My List');
     await page.reload();
     await introGone();
+    await homeReady();
     await page.waitForSelector('.app', { timeout: 6000 });
     await goto('/library');
     await page.waitForSelector('[data-nav-id="library:lumiodemo:signal-fire"]');
@@ -443,6 +451,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.equal(await page.getAttribute('html', 'lang'), 'el');
     await page.reload();
     await introGone();
+    await homeReady();
     await page.waitForSelector('.app', { timeout: 6000 });
     assert.equal(await page.textContent('[data-nav-id="nav:home"]'), 'Αρχική');
     await goto('/settings/language');

@@ -21,6 +21,7 @@ import { focusManager } from '../../navigation/focusManager';
 import { routerStore } from '../../app/router';
 import { availableMoods } from '../discover/moods';
 import { TrailerStage } from '../trailers/TrailerStage';
+import { HomeLoader } from './HomeLoader';
 
 function useFeatured(ref: CatalogRef | null) {
   // The hero is the first thing on screen: its catalog request goes first.
@@ -276,6 +277,7 @@ export function HomeScreen() {
 
   return (
     <Screen className="screen--home">
+      <HomeLoader scope={scope} />
       <TrailerStage scope={scope} />
       <div className="home" ref={scope}>
         <Hero refForHero={heroRef} />

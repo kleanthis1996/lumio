@@ -7,11 +7,18 @@ import { useT } from '../../i18n';
 import { navigate, paths } from '../../app/router';
 import { AVATARS, type AvatarId } from '../../cloud/avatars';
 import { ProfilePicture } from '../../components/ProfilePicture';
+import { showHomeLoaderNext } from '../home/HomeLoader';
 import { cloudStore, createProfile, listProfiles, selectProfile, setProfileAvatar, signOutOfCloud, type CloudProfile } from '../../stores/cloud';
 import { toast } from '../../stores/ui';
 
 const MAX_PROFILES = 6;
 
+
+/** To Home, which shows its loader until everything on screen is ready. */
+function goHome() {
+  showHomeLoaderNext();
+  navigate(paths.home(), { replace: true });
+}
 /** The ten pictures, to choose with the remote. */
 function PicturePicker({ value, onPick, name }: { value: AvatarId | null; onPick: (a: AvatarId) => void; name: string }) {
   return (
@@ -60,10 +67,10 @@ export function ProfilesScreen() {
     setBusy(true);
     try {
       await selectProfile(p);
-      navigate(paths.home(), { replace: true });
+      goHome();
     } catch {
       toast(t('profiles.syncFailed'));
-      navigate(paths.home(), { replace: true });
+      goHome();
     }
   };
 
@@ -100,7 +107,7 @@ export function ProfilesScreen() {
           <Button variant="primary" icon="refresh" autoFocus navId="profiles:retry" onClick={load}>
             {t('common.tryAgain')}
           </Button>
-          <Button navId="profiles:skip" onClick={() => navigate(paths.home(), { replace: true })}>
+          <Button navId="profiles:skip" onClick={() => goHome()}>
             {t('profiles.later')}
           </Button>
         </div>
@@ -185,7 +192,7 @@ export function ProfilesScreen() {
             {editing ? t('profiles.doneEditing') : t('profiles.changePictures')}
           </Button>
           {!editing ? (
-            <Button navId="profiles:signout" onClick={() => (signOutOfCloud(), navigate(paths.home(), { replace: true }))}>
+            <Button navId="profiles:signout" onClick={() => (signOutOfCloud(), goHome())}>
               {t('profiles.signOut')}
             </Button>
           ) : null}
