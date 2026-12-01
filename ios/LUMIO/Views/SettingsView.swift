@@ -5,8 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var confirmSignOut = false
     @State private var adding = false
-    @State private var newName = ""
-    @State private var addFailed = false
+    @State private var editing: CloudProfile?
 
     var body: some View {
         NavigationStack {
@@ -80,13 +79,16 @@ struct SettingsView: View {
             } message: {
                 Text(tr("settings.signOutHint"))
             }
-            .alert(tr("profiles.add"), isPresented: $adding) {
-                TextField(tr("profiles.name"), text: $newName)
-                Button(tr("common.save")) { addProfile() }
-                Button(tr("common.cancel"), role: .cancel) { newName = "" }
+            .sheet(isPresented: $adding) {
+                ProfileEditor(title: tr("profiles.add"), initialName: "", initialAvatar: "fox") { name, avatar in
+                    _ = try await model.createProfile(name, avatar: avatar)
+                    await model.refreshProfiles()
+                }
             }
-            .alert(tr("profiles.addFailed"), isPresented: $addFailed) {
-                Button(tr("common.close"), role: .cancel) {}
+            .sheet(item: $editing) { p in
+                ProfileEditor(title: tr("profiles.changePicture"), initialName: p.name, initialAvatar: p.avatar, nameEditable: false) { _, avatar in
+                    try await model.setAvatar(avatar, for: p)
+                }
             }
         }
     }
@@ -98,22 +100,27 @@ struct SettingsView: View {
             Text(tr("settings.profiles")).font(.title2.weight(.bold)).foregroundStyle(Theme.text)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 22) {
-                    ForEach(Array(model.profiles.enumerated()), id: \.element.id) { index, p in
+                    ForEach(model.profiles) { p in
                         Button {
                             if p.id != model.profile?.id { Task { await model.select(p) } }
                         } label: {
                             VStack(spacing: 10) {
-                                Avatar(name: p.name, index: index, size: 92)
-                                    .overlay(RoundedRectangle(cornerRadius: 92 * 0.22).stroke(p.id == model.profile?.id ? Theme.ice : .clear, lineWidth: 3))
-                                    .shadow(color: p.id == model.profile?.id ? Theme.violet.opacity(0.8) : .clear, radius: 12)
+                                ProfileAvatar(name: p.name, avatar: p.avatar, size: 92, selected: p.id == model.profile?.id)
                                 Text(p.name).font(.headline).foregroundStyle(Theme.text).lineLimit(1).frame(maxWidth: 110)
                             }
                         }
+                        .contextMenu {
+                            Button {
+                                editing = p
+                            } label: {
+                                Label(tr("profiles.changePicture"), systemImage: "face.smiling")
+                            }
+                        }
+                        .accessibilityLabel(p.name)
                         .accessibilityAddTraits(p.id == model.profile?.id ? .isSelected : [])
                     }
                     if model.profiles.count < 6 {
                         Button {
-                            newName = ""
                             adding = true
                         } label: {
                             VStack(spacing: 10) {
@@ -130,19 +137,6 @@ struct SettingsView: View {
                 }
                 .padding(.vertical, 6)
                 .padding(.horizontal, 4)
-            }
-        }
-    }
-
-    private func addProfile() {
-        let name = newName
-        newName = ""
-        Task {
-            do {
-                _ = try await model.createProfile(name)
-                await model.refreshProfiles()
-            } catch {
-                addFailed = true
             }
         }
     }

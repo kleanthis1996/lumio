@@ -22,8 +22,11 @@ struct LumioLogo: View {
     }
 }
 
-/// The night-sky background of every screen: deep indigo with a violet glow at the top.
+/// The night-sky background of every screen: deep indigo with a violet glow at the top, and
+/// on the welcome and profile screens a glowing planet horizon at the bottom.
 struct ScreenBackground: View {
+    var planet = false
+
     var body: some View {
         ZStack {
             Theme.midnight
@@ -39,8 +42,80 @@ struct ScreenBackground: View {
                     .blur(radius: 0.6)
                     .shadow(color: Theme.violet.opacity(0.8), radius: 12)
             }
+            if planet { PlanetHorizon() }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// A dark planet rising at the bottom of the screen, its rim lit violet.
+struct PlanetHorizon: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let d = w * 1.9
+            ZStack {
+                Ellipse()
+                    .fill(RadialGradient(colors: [Theme.violet.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: d * 0.55))
+                    .frame(width: d * 1.1, height: d * 0.5)
+                    .position(x: w / 2, y: geo.size.height - d * 0.02)
+                    .blur(radius: 30)
+                Circle()
+                    .fill(LinearGradient(colors: [Color(red: 22 / 255, green: 20 / 255, blue: 58 / 255), Theme.midnight], startPoint: .top, endPoint: .bottom))
+                    .overlay(Circle().stroke(LinearGradient(colors: [Theme.ice, Theme.accent, Theme.violet.opacity(0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 3))
+                    .shadow(color: Theme.violet, radius: 24)
+                    .frame(width: d, height: d)
+                    .position(x: w / 2, y: geo.size.height + d / 2 - geo.size.height * 0.2)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Profile pictures: a fixed set (stored in the LUMIO account as a short name), drawn with
+/// Apple's colour emoji on a soft gradient, or the first letter when none was chosen.
+struct ProfileAvatar: View {
+    let name: String
+    let avatar: String?
+    var size: CGFloat = 120
+    var selected = false
+
+    static let choices: [(id: String, emoji: String, colors: [Color])] = [
+        ("astronaut", "🧑‍🚀", [Color(red: 0.24, green: 0.2, blue: 0.62), Color(red: 0.42, green: 0.3, blue: 0.9)]),
+        ("fox", "🦊", [Color(red: 0.36, green: 0.24, blue: 0.62), Color(red: 0.62, green: 0.38, blue: 0.86)]),
+        ("bear", "🐻", [Color(red: 0.86, green: 0.52, blue: 0.24), Color(red: 0.66, green: 0.36, blue: 0.18)]),
+        ("owl", "🦉", [Color(red: 0.2, green: 0.3, blue: 0.56), Color(red: 0.36, green: 0.5, blue: 0.82)]),
+        ("cat", "🐱", [Color(red: 0.92, green: 0.62, blue: 0.4), Color(red: 0.86, green: 0.42, blue: 0.5)]),
+        ("panda", "🐼", [Color(red: 0.3, green: 0.6, blue: 0.5), Color(red: 0.2, green: 0.4, blue: 0.5)]),
+        ("lion", "🦁", [Color(red: 0.95, green: 0.7, blue: 0.3), Color(red: 0.85, green: 0.45, blue: 0.2)]),
+        ("unicorn", "🦄", [Color(red: 0.9, green: 0.5, blue: 0.8), Color(red: 0.55, green: 0.4, blue: 0.95)]),
+        ("robot", "🤖", [Color(red: 0.35, green: 0.45, blue: 0.6), Color(red: 0.2, green: 0.25, blue: 0.4)]),
+        ("rocket", "🚀", [Color(red: 0.15, green: 0.15, blue: 0.4), Color(red: 0.5, green: 0.3, blue: 0.8)]),
+    ]
+
+    static func valid(_ id: String?) -> String? {
+        guard let id, choices.contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
+
+    var body: some View {
+        let choice = Self.choices.first { $0.id == avatar }
+        let radius = size * 0.24
+        ZStack {
+            RoundedRectangle(cornerRadius: radius)
+                .fill(LinearGradient(colors: choice?.colors ?? [Theme.indigo, Theme.violet.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            if let choice {
+                Text(choice.emoji).font(.system(size: size * 0.62))
+            } else {
+                Text(String(name.prefix(1)).uppercased())
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+            }
+        }
+        .frame(width: size, height: size)
+        .overlay(RoundedRectangle(cornerRadius: radius).stroke(selected ? Theme.ice : Color.white.opacity(0.12), lineWidth: selected ? 3 : 1))
+        .shadow(color: selected ? Theme.violet.opacity(0.9) : .black.opacity(0.3), radius: selected ? 18 : 8)
+        .accessibilityHidden(true)
     }
 }
 
@@ -218,15 +293,21 @@ struct FloatingTabBar: View {
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .background {
                         if selection == tab {
-                            RadialGradient(colors: [Theme.violet.opacity(0.55), .clear], center: .bottom, startRadius: 2, endRadius: 70)
+                            Capsule()
+                                .fill(LinearGradient(colors: [Theme.violet.opacity(0.45), Theme.violet.opacity(0.12)], startPoint: .bottom, endPoint: .top))
+                                .overlay(alignment: .bottom) {
+                                    Capsule().fill(Theme.ice).frame(width: 34, height: 3).shadow(color: Theme.accent, radius: 6).offset(y: 1)
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
                         }
                     }
                 }
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background(Theme.indigo.opacity(0.92), in: Capsule())
         .overlay(Capsule().stroke(LinearGradient(colors: [Theme.accent.opacity(0.6), Color.white.opacity(0.08)], startPoint: .leading, endPoint: .trailing), lineWidth: 1))
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)

@@ -25,11 +25,13 @@ struct TitleView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
+        GeometryReader { geo in
         ScrollView {
             ZStack(alignment: .top) {
-                backdrop
+                backdrop(width: geo.size.width, height: backdropHeight(geo))
                 VStack(alignment: .leading, spacing: 0) {
                     TopBar(back: { dismiss() })
+                        .padding(.top, geo.safeAreaInsets.top)
                     if let detail {
                         content(detail)
                     } else if failed {
@@ -42,8 +44,11 @@ struct TitleView: View {
                             .padding(.top, 220)
                     }
                 }
+                .frame(width: geo.size.width)
             }
             .padding(.bottom, 130)
+        }
+        .ignoresSafeArea(edges: .top)
         }
         .background(ScreenBackground())
         .toolbar(.hidden, for: .navigationBar)
@@ -56,12 +61,16 @@ struct TitleView: View {
         }
     }
 
-    /// The film's backdrop, fading into the night background.
-    private var backdrop: some View {
+    private func backdropHeight(_ geo: GeometryProxy) -> CGFloat {
+        (sizeClass == .regular ? min(760, geo.size.width * 0.78) : 470) + geo.safeAreaInsets.top
+    }
+
+    /// The film's backdrop under the status bar, fading into the night background.
+    private func backdrop(width: CGFloat, height: CGFloat) -> some View {
         FillImage(url: (detail?.preview ?? meta).background ?? meta.poster)
-            .frame(height: sizeClass == .regular ? 720 : 460)
-            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.55), .clear, Theme.midnight.opacity(0.6), Theme.midnight], startPoint: .top, endPoint: .bottom))
-            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.7), .clear], startPoint: .leading, endPoint: .center))
+            .frame(width: width, height: height)
+            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.55), .clear, .clear, Theme.midnight.opacity(0.75), Theme.midnight], startPoint: .top, endPoint: .bottom))
+            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.6), .clear], startPoint: .leading, endPoint: .center))
     }
 
     private func load() async {
@@ -98,32 +107,29 @@ struct TitleView: View {
     @ViewBuilder
     private func content(_ d: MetaDetail) -> some View {
         VStack(alignment: .leading, spacing: 28) {
-            HStack(alignment: .bottom, spacing: 28) {
-                PosterTile(meta: d.preview, width: sizeClass == .regular ? 190 : 120)
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(d.name)
-                        .font(.system(size: sizeClass == .regular ? 50 : 34, weight: .bold))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.6)
-                        .shadow(color: .black.opacity(0.6), radius: 8)
-                    facts(d)
-                    if !d.preview.genres.isEmpty {
-                        HStack(spacing: 10) {
-                            ForEach(d.preview.genres.prefix(3), id: \.self) { g in
-                                Text(g)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Theme.text)
-                                    .padding(.horizontal, 18)
-                                    .padding(.vertical, 7)
-                                    .background(Theme.navy.opacity(0.6), in: Capsule())
-                                    .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1))
-                            }
+            VStack(alignment: .leading, spacing: 14) {
+                Text(d.name)
+                    .font(.system(size: sizeClass == .regular ? 56 : 36, weight: .bold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.6)
+                    .shadow(color: .black.opacity(0.7), radius: 10)
+                facts(d)
+                if !d.preview.genres.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(d.preview.genres.prefix(3), id: \.self) { g in
+                            Text(g)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Theme.text)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 8)
+                                .background(Theme.midnight.opacity(0.45), in: Capsule())
+                                .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
                         }
                     }
                 }
             }
-            .padding(.top, sizeClass == .regular ? 150 : 80)
+            .padding(.top, sizeClass == .regular ? 300 : 170)
 
             buttons(d)
 
@@ -173,43 +179,61 @@ struct TitleView: View {
         let videoId = video?.id ?? d.id
         let progress = model.progress(for: videoId)
         let resumable = (progress?.position ?? 0) > 30 && !model.isWatched(videoId)
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) { buttonList(d, video: video, progress: progress, resumable: resumable) }
-            VStack(alignment: .leading, spacing: 12) { buttonList(d, video: video, progress: progress, resumable: resumable) }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 18) {
+                Button {
+                    play = PlayRequest(meta: d, video: video, start: resumable ? progress?.position ?? 0 : 0)
+                } label: {
+                    Label(resumable ? tr("title.resume", ["time": clock(progress?.position ?? 0)]) : tr("title.play"), systemImage: "play.fill")
+                        .frame(minWidth: 190)
+                }
+                .buttonStyle(PlayPillStyle())
+                if resumable {
+                    roundButton("arrow.counterclockwise", label: tr("title.fromStart")) {
+                        play = PlayRequest(meta: d, video: video, start: 0)
+                    }
+                }
+                roundButton(model.isSaved(d.id) ? "checkmark" : "plus", label: model.isSaved(d.id) ? tr("title.inList") : tr("title.addList")) {
+                    model.toggleList(d.preview)
+                }
+                if let id = d.trailers.first {
+                    roundButton("play.rectangle", label: tr("title.trailer")) {
+                        trailer = TrailerRequest(id: id)
+                    }
+                }
+            }
+            if resumable, let p = progress, p.duration > 0 {
+                HStack(spacing: 18) {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.18))
+                            Capsule().fill(LinearGradient(colors: [Theme.ice, Theme.accent], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: g.size.width * min(1, p.position / p.duration))
+                        }
+                    }
+                    .frame(height: 6)
+                    Text("\(clock(p.position)) / \(clock(p.duration))")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Theme.text.opacity(0.85))
+                }
+                .frame(maxWidth: 820)
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 
-    @ViewBuilder
-    private func buttonList(_ d: MetaDetail, video: Video?, progress: VideoProgress?, resumable: Bool) -> some View {
-        Button {
-            play = PlayRequest(meta: d, video: video, start: resumable ? progress?.position ?? 0 : 0)
-        } label: {
-            Label(resumable ? tr("title.resume", ["time": clock(progress?.position ?? 0)]) : tr("title.play"), systemImage: "play.fill")
-                .frame(minWidth: 150)
+    /// Round outlined button with an icon (its name is read out by VoiceOver and shown on long press).
+    private func roundButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .frame(width: 58, height: 58)
+                .background(Theme.midnight.opacity(0.45), in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1.5))
         }
-        .buttonStyle(PlayPillStyle())
-        if resumable {
-            Button {
-                play = PlayRequest(meta: d, video: video, start: 0)
-            } label: {
-                Label(tr("title.fromStart"), systemImage: "backward.end.fill")
-            }
-            .buttonStyle(OutlinePillStyle())
-        }
-        Button {
-            model.toggleList(d.preview)
-        } label: {
-            Label(model.isSaved(d.id) ? tr("title.inList") : tr("title.addList"), systemImage: model.isSaved(d.id) ? "checkmark" : "plus")
-        }
-        .buttonStyle(OutlinePillStyle())
-        if let id = d.trailers.first {
-            Button {
-                trailer = TrailerRequest(id: id)
-            } label: {
-                Label(tr("title.trailer"), systemImage: "play.rectangle")
-            }
-            .buttonStyle(OutlinePillStyle())
-        }
+        .accessibilityLabel(label)
+        .help(label)
     }
 
     private func cast(_ d: MetaDetail) -> some View {

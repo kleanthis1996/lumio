@@ -4,6 +4,8 @@ import UIKit
 struct CloudProfile: Codable, Hashable, Identifiable {
     let id: String
     let name: String
+    /// Picture chosen for the profile (ProfileAvatar.choices), nil for the first letter.
+    var avatar: String? = nil
 }
 
 /// Everything the app shows comes from here: who is signed in, the addons, the profile watching
@@ -176,19 +178,37 @@ final class AppModel: ObservableObject {
     /* ---------------------------------------------------------------- profiles */
 
     func loadProfiles() async throws -> [CloudProfile] {
-        let rows = try await cloud.select("profiles", "select=id,name&order=position.asc,created_at.asc")
-        return rows.compactMap { (r: JSONObject) -> CloudProfile? in
+        let rows = try await cloud.select("profiles", "select=id,name,avatar&order=position.asc,created_at.asc")
+        let list = rows.compactMap { (r: JSONObject) -> CloudProfile? in
             guard let id = r["id"] as? String, let name = r["name"] as? String else { return nil }
-            return CloudProfile(id: id, name: name)
+            return CloudProfile(id: id, name: name, avatar: ProfileAvatar.valid(r["avatar"] as? String))
         }
+        // Keep this device's copy of the current profile up to date (name, picture).
+        if let current = settings.profile, let fresh = list.first(where: { $0.id == current.id }), fresh != current {
+            settings.profile = fresh
+            saveSettings()
+        }
+        return list
     }
 
-    func createProfile(_ name: String) async throws -> CloudProfile {
+    func createProfile(_ name: String, avatar: String? = nil) async throws -> CloudProfile {
         let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         guard !clean.isEmpty else { throw CloudFailure.refused }
-        let row = try await cloud.insert("profiles", ["name": clean])
-        guard let id = row["id"] as? String, let n = row["name"] as? String else { throw CloudFailure.server }
-        return CloudProfile(id: id, name: n)
+        var row: JSONObject = ["name": clean]
+        if let a = ProfileAvatar.valid(avatar) { row["avatar"] = a }
+        let saved = try await cloud.insert("profiles", row)
+        guard let id = saved["id"] as? String, let n = saved["name"] as? String else { throw CloudFailure.server }
+        return CloudProfile(id: id, name: n, avatar: ProfileAvatar.valid(saved["avatar"] as? String))
+    }
+
+    /// Changes a profile's picture (all devices see it).
+    func setAvatar(_ avatar: String?, for profile: CloudProfile) async throws {
+        try await cloud.update("profiles", id: profile.id, ["avatar": ProfileAvatar.valid(avatar).map { $0 as Any } ?? NSNull()])
+        if settings.profile?.id == profile.id {
+            settings.profile?.avatar = ProfileAvatar.valid(avatar)
+            saveSettings()
+        }
+        await refreshProfiles()
     }
 
     /// Choose who is watching on this device: the current profile's changes go out first, then

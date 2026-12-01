@@ -7,104 +7,105 @@ struct ProfilesView: View {
     @State private var loading = true
     @State private var loadFailed = false
     @State private var adding = false
-    @State private var newName = ""
-    @State private var addError: String?
     @State private var choosing: String?
-
-    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 32)]
+    @State private var editing: CloudProfile?
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 32) {
-                LumioLogo(height: 40)
-                    .padding(.top, 32)
-                Text(profiles.isEmpty && !loading && !loadFailed ? tr("profiles.firstTitle") : tr("profiles.title"))
-                    .font(.largeTitle.weight(.bold))
-                    .foregroundStyle(Theme.text)
+        ZStack {
+            ScreenBackground(planet: true)
+            ScrollView {
+                VStack(spacing: 18) {
+                    LumioLogo(height: 46)
+                        .padding(.top, 70)
+                    Text(profiles.isEmpty && !loading && !loadFailed ? tr("profiles.firstTitle") : tr("profiles.title"))
+                        .font(.system(size: 44, weight: .bold))
+                        .foregroundStyle(Theme.text)
+                        .padding(.top, 50)
+                    Text(tr("profiles.choose"))
+                        .font(.title3)
+                        .foregroundStyle(Theme.muted)
 
-                if loading {
-                    ProgressView().scaleEffect(1.5).tint(Theme.text).padding(48)
-                } else if loadFailed {
-                    ErrorBox(message: tr("profiles.loadFailed")) { Task { await load() } }
-                } else {
-                    LazyVGrid(columns: columns, spacing: 32) {
-                        ForEach(Array(profiles.enumerated()), id: \.element.id) { index, p in
-                            Button {
-                                choose(p)
-                            } label: {
-                                VStack(spacing: 12) {
-                                    Avatar(name: p.name, index: index)
-                                        .overlay {
-                                            if choosing == p.id { ProgressView().tint(Theme.onAccent) }
-                                        }
-                                    Text(p.name)
-                                        .font(.title3.weight(.semibold))
-                                        .foregroundStyle(Theme.text)
-                                        .lineLimit(1)
-                                }
-                            }
-                            .disabled(choosing != nil)
-                        }
-                        if profiles.count < 6 && !adding {
-                            Button {
-                                adding = true
-                            } label: {
-                                VStack(spacing: 12) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 26).stroke(Theme.border, style: StrokeStyle(lineWidth: 2, dash: [8]))
-                                        Image(systemName: "plus").font(.system(size: 44, weight: .semibold)).foregroundStyle(Theme.muted)
-                                    }
-                                    .frame(width: 120, height: 120)
-                                    Text(tr("profiles.add")).font(.title3).foregroundStyle(Theme.muted)
-                                }
-                            }
-                        }
+                    if loading {
+                        ProgressView().scaleEffect(1.5).tint(Theme.text).padding(60)
+                    } else if loadFailed {
+                        ErrorBox(message: tr("profiles.loadFailed")) { Task { await load() } }
+                    } else {
+                        tiles.padding(.top, 40)
                     }
-                    .padding(.horizontal, 32)
 
-                    if adding || profiles.isEmpty {
-                        addForm
+                    Button {
+                        Task { await model.signOut() }
+                    } label: {
+                        Label(tr("profiles.signOut"), systemImage: "rectangle.portrait.and.arrow.right")
                     }
+                    .buttonStyle(OutlinePillStyle())
+                    .padding(.top, 40)
+                    .padding(.bottom, 60)
                 }
-
-                Button(tr("profiles.signOut")) {
-                    Task { await model.signOut() }
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .padding(.bottom, 32)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 24)
             }
-            .frame(maxWidth: .infinity)
         }
-        .background(ScreenBackground())
         .task { await load() }
+        .sheet(isPresented: $adding) {
+            ProfileEditor(title: tr("profiles.add"), initialName: "", initialAvatar: "astronaut") { name, avatar in
+                let p = try await model.createProfile(name, avatar: avatar)
+                profiles.append(p)
+            }
+        }
+        .sheet(item: $editing) { p in
+            ProfileEditor(title: tr("profiles.changePicture"), initialName: p.name, initialAvatar: p.avatar, nameEditable: false) { _, avatar in
+                try await model.setAvatar(avatar, for: p)
+                if let i = profiles.firstIndex(where: { $0.id == p.id }) { profiles[i].avatar = avatar }
+            }
+        }
     }
 
-    private var addForm: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(tr("profiles.name")).font(.headline).foregroundStyle(Theme.text)
-            TextField("", text: $newName)
-                .textContentType(.name)
-                .submitLabel(.done)
-                .onSubmit { add() }
-                .modifier(FieldStyle())
-            if let addError {
-                Text(addError).foregroundStyle(Theme.danger)
-            }
-            HStack {
-                Button(tr("common.save")) { add() }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-                if !profiles.isEmpty {
-                    Button(tr("common.cancel")) {
-                        adding = false
-                        newName = ""
+    private var tiles: some View {
+        let size: CGFloat = 150
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: size + 20, maximum: size + 40), spacing: 28)], spacing: 30) {
+            ForEach(profiles) { p in
+                Button {
+                    choose(p)
+                } label: {
+                    VStack(spacing: 14) {
+                        ProfileAvatar(name: p.name, avatar: p.avatar, size: size, selected: p.id == model.profile?.id)
+                            .overlay {
+                                if choosing == p.id { ProgressView().scaleEffect(1.4).tint(.white) }
+                            }
+                        Text(p.name)
+                            .font(.title3.weight(p.id == model.profile?.id ? .bold : .semibold))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
                     }
-                    .buttonStyle(SecondaryButtonStyle())
+                }
+                .disabled(choosing != nil)
+                .contextMenu {
+                    Button {
+                        editing = p
+                    } label: {
+                        Label(tr("profiles.changePicture"), systemImage: "face.smiling")
+                    }
+                }
+                .accessibilityLabel(p.name)
+            }
+            if profiles.count < 6 {
+                Button {
+                    adding = true
+                } label: {
+                    VStack(spacing: 14) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: size * 0.24).fill(Theme.navy.opacity(0.75))
+                            RoundedRectangle(cornerRadius: size * 0.24).stroke(Color.white.opacity(0.16), lineWidth: 1)
+                            Image(systemName: "plus").font(.system(size: 54, weight: .light)).foregroundStyle(Theme.text)
+                        }
+                        .frame(width: size, height: size)
+                        Text(tr("profiles.add")).font(.title3).foregroundStyle(Theme.text.opacity(0.85))
+                    }
                 }
             }
         }
-        .frame(maxWidth: 480)
-        .padding(.horizontal, 32)
+        .frame(maxWidth: 820)
     }
 
     private func load() async {
@@ -112,26 +113,11 @@ struct ProfilesView: View {
         loadFailed = false
         do {
             profiles = try await model.loadProfiles()
+            if profiles.isEmpty { adding = true }
         } catch {
             loadFailed = true
         }
         loading = false
-    }
-
-    private func add() {
-        let name = newName.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        addError = nil
-        Task {
-            do {
-                let p = try await model.createProfile(name)
-                profiles.append(p)
-                newName = ""
-                adding = false
-            } catch {
-                addError = profiles.count >= 6 ? tr("profiles.full") : tr("profiles.addFailed")
-            }
-        }
     }
 
     private func choose(_ p: CloudProfile) {
@@ -139,6 +125,88 @@ struct ProfilesView: View {
         Task {
             await model.select(p)
             choosing = nil
+        }
+    }
+}
+
+/// Name and picture of a profile.
+struct ProfileEditor: View {
+    let title: String
+    let initialName: String
+    let initialAvatar: String?
+    var nameEditable = true
+    let save: (String, String?) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var avatar: String?
+    @State private var working = false
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 26) {
+                    ProfileAvatar(name: name.isEmpty ? "?" : name, avatar: avatar, size: 130, selected: true)
+                        .padding(.top, 10)
+                    if nameEditable {
+                        TextField("", text: $name, prompt: Text(tr("profiles.name")).foregroundColor(Theme.muted))
+                            .textContentType(.name)
+                            .submitLabel(.done)
+                            .modifier(FieldStyle())
+                            .frame(maxWidth: 420)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 16)], spacing: 16) {
+                        ForEach(ProfileAvatar.choices, id: \.id) { choice in
+                            Button {
+                                avatar = choice.id
+                            } label: {
+                                ProfileAvatar(name: name, avatar: choice.id, size: 84, selected: avatar == choice.id)
+                            }
+                            .accessibilityLabel(choice.id)
+                        }
+                    }
+                    .frame(maxWidth: 560)
+                    if failed {
+                        Text(tr("profiles.addFailed")).foregroundStyle(Theme.danger)
+                    }
+                    Button {
+                        Task {
+                            working = true
+                            failed = false
+                            do {
+                                try await save(name.trimmingCharacters(in: .whitespacesAndNewlines), avatar)
+                                dismiss()
+                            } catch {
+                                failed = true
+                            }
+                            working = false
+                        }
+                    } label: {
+                        HStack {
+                            if working { ProgressView().tint(Theme.onAccent) }
+                            Text(tr("common.save"))
+                        }
+                        .frame(minWidth: 200)
+                    }
+                    .buttonStyle(PlayPillStyle())
+                    .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .padding(28)
+                .frame(maxWidth: .infinity)
+            }
+            .background(ScreenBackground())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("common.cancel")) { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .onAppear {
+            name = initialName
+            avatar = initialAvatar
         }
     }
 }

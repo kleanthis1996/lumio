@@ -102,6 +102,13 @@ final class CloudClient {
         return first
     }
 
+    /// Changes one row (`PATCH /rest/v1/<table>?id=eq.<id>`); row-level security limits it to the account's own rows.
+    func update(_ table: String, id: String, _ values: JSONObject) async throws {
+        let rowId = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-"))) ?? ""
+        let (status, _) = try await send("PATCH", "/rest/v1/\(table)?id=eq.\(rowId)", body: values)
+        try Self.check(status)
+    }
+
     private static func check(_ status: Int) throws {
         if status == 401 || status == 403 { throw CloudFailure.refused }
         guard (200..<300).contains(status) else { throw CloudFailure.server }

@@ -26,6 +26,16 @@ func tr(_ key: String, _ values: [String: String] = [:]) -> String {
 enum Strings {
     static let en: [String: String] = [
         "common.tryAgain": "Try again",
+        "profiles.choose": "Choose a profile to continue",
+        "profiles.changePicture": "Change picture",
+        "signin.showPassword": "Show password",
+        "signin.hidePassword": "Hide password",
+        "signin.feature.addons": "Your Add-ons",
+        "signin.feature.addonsHint": "Keep your setup",
+        "signin.feature.profiles": "Your Profiles",
+        "signin.feature.profilesHint": "Everyone in the family",
+        "signin.feature.continue": "Continue Watching",
+        "signin.feature.continueHint": "Pick up where you left off",
         "common.back": "Back",
         "common.clear": "Clear",
         "tab.home": "Home",
@@ -149,6 +159,16 @@ enum Strings {
 
     static let el: [String: String] = [
         "common.tryAgain": "Δοκιμάστε ξανά",
+        "profiles.choose": "Επιλέξτε προφίλ για να συνεχίσετε",
+        "profiles.changePicture": "Αλλαγή εικόνας",
+        "signin.showPassword": "Εμφάνιση κωδικού",
+        "signin.hidePassword": "Απόκρυψη κωδικού",
+        "signin.feature.addons": "Τα πρόσθετά σας",
+        "signin.feature.addonsHint": "Όπως τα έχετε ρυθμίσει",
+        "signin.feature.profiles": "Τα προφίλ σας",
+        "signin.feature.profilesHint": "Για όλη την οικογένεια",
+        "signin.feature.continue": "Συνέχεια παρακολούθησης",
+        "signin.feature.continueHint": "Από εκεί που σταματήσατε",
         "common.back": "Πίσω",
         "common.clear": "Καθαρισμός",
         "tab.home": "Αρχική",
