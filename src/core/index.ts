@@ -6,9 +6,9 @@
  * Everything here is pure or takes its I/O (fetch, storage) as a parameter.
  */
 export { normalizeCandidates } from '../playback/normalize';
-export { attemptOrder, checkContent, estimatedBitrate, rankCandidates } from '../playback/ranking';
+export { attemptOrder, cacheStatusOf, checkContent, estimatedBitrate, rankCandidates } from '../playback/ranking';
 export { audioCodecName, audioRoleOf, chooseAudioTrack, isRegularAudio, playingTrack, unplayableMainTrack } from '../playback/tracks';
-export { expectedContent, originalLanguageOf, runtimeSecondsOf } from '../playback/content';
+export { expectedContent, isPlaceholderVideo, originalLanguageOf, runtimeSecondsOf } from '../playback/content';
 export { cueAt, parseSubtitles } from '../playback/subtitles/cues';
 export { assessTiming, rankSubtitles, scaleCues } from '../playback/subtitles/discovery';
 export { parseIntent } from '../services/ai/intent';

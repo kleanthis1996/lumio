@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import type { AddonStreams } from '../integrations/stremio/types';
+import { isPlaceholderVideo } from './content';
 import { normalizeCandidates } from './normalize';
 import { attemptOrder, rankCandidates, type FailureRecord, type RankingPreferences, type StabilityRecord } from './ranking';
 import {
@@ -112,6 +113,8 @@ export class PlaybackOrchestrator {
   private controller?: AbortController;
   private readonly deps: Required<OrchestratorDeps>;
   private attempted = new Set<string>();
+  /** Source whose length was already checked against the request (notice videos). */
+  private lengthChecked = '';
   private order: RankedCandidate[] = [];
   private startedAt = 0;
   private bufferingSince = 0;
@@ -371,6 +374,15 @@ export class PlaybackOrchestrator {
     if (s.position > 0) this.lastPosition = s.position;
     if (this.state.phase !== 'active') return;
     this.trackHealth(s);
+    const currentId = this.state.current?.candidate.id ?? '';
+    if (s.duration > 0 && currentId && this.lengthChecked !== currentId) {
+      this.lengthChecked = currentId;
+      // The debrid service's "being downloaded" notice instead of the film: the next version.
+      if (isPlaceholderVideo(s.duration, this.state.request?.expected) && this.hasUntriedSource()) {
+        void this.recover('source-unavailable');
+        return;
+      }
+    }
     if (s.status === 'error') {
       const kind = s.error?.kind ?? 'unknown';
       if (s.error && !s.error.candidateSpecific) return;

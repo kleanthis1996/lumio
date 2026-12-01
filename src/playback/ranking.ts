@@ -84,6 +84,9 @@ export interface ScoringModel {
   bitrateOver: { ratio: number; penalty: number };
   /** Penalty per rebuffer per 10 minutes played (measured), capped; decays like failures. */
   rebufferPenalty: number;
+  /** The debrid service says it has this version ready (⚡, [TB+]) / still has to download it (⏳, [TB download]). */
+  cacheReady: number;
+  cachePendingPenalty: number;
 }
 
 export const DEFAULT_SCORING: ScoringModel = {
@@ -113,6 +116,9 @@ export const DEFAULT_SCORING: ScoringModel = {
   bitrateTight: { ratio: 0.7, penalty: -20 },
   bitrateOver: { ratio: 0.9, penalty: -60 },
   rebufferPenalty: -12,
+  cacheReady: 6,
+  // Below every ready version, but still tried when nothing else is left.
+  cachePendingPenalty: -45,
 };
 
 /** Can this engine plausibly play the candidate, given only what it declared? */
@@ -132,6 +138,22 @@ const COMMENTARY_AS_EXTRA = new RegExp(`(\\+|&|\\band\\b|\\bwith\\b|\\bincl(udin
 const COMMENTARY_IN_TRACK_LIST = /[([|,/]\s*[^()[\]|,/\n]{0,30}commentar/i;
 
 const textOf = (c: Pick<StreamCandidate, 'label' | 'detail' | 'filename'>) => `${c.label}\n${c.detail}\n${c.filename ?? ''}`;
+
+const DEBRID = '(rd|ad|pm|dl|tb|oc|pp|ed|torbox|real-?debrid|alldebrid|premiumize|debrid-?link|easydebrid|offcloud)';
+const CACHE_PENDING = new RegExp(`⏳|⬇|\\[${DEBRID}[ _-]?download\\]|\\buncached\\b|\\bnot[ _-]cached\\b`, 'i');
+const CACHE_READY = new RegExp(`⚡|\\[${DEBRID}\\+\\]|\\[${DEBRID}[ _-]?cached\\]|\\bcached\\b`, 'i');
+
+/**
+ * Whether the debrid service already has this version, as the addon marks it in the name
+ * (Torrentio "[TB+]" / "[TB download]", Comet and MediaFusion ⚡ / ⏳ / ⬇️). Null when not marked.
+ * A version that isn't ready plays the service's "being downloaded" notice video, not the film.
+ */
+export function cacheStatusOf(c: Pick<StreamCandidate, 'label' | 'detail' | 'filename'>): 'ready' | 'pending' | null {
+  const text = `${c.label}\n${c.detail}`;
+  if (CACHE_PENDING.test(text)) return 'pending';
+  if (CACHE_READY.test(text)) return 'ready';
+  return null;
+}
 
 /** Removes the requested title from the text, so a film *called* "Extras" isn't mistaken for bonus material. */
 function withoutTitle(text: string, title?: string): string {
@@ -282,6 +304,9 @@ export function scoreCandidate(
     else if (langs.includes('multi')) b.language = model.audioLanguageMulti;
     else b.language = model.audioLanguageMismatch;
   }
+  const cache = cacheStatusOf(c);
+  if (cache === 'ready') b.cache = model.cacheReady;
+  else if (cache === 'pending') b.cache = model.cachePendingPenalty;
   if (c.quality.isCam) b.cam = model.camPenalty;
   if (c.quality.is3d) b.threeD = model.threeDPenalty;
 

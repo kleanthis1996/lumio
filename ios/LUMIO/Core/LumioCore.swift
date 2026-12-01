@@ -74,4 +74,16 @@ extension LumioCore {
         guard let language, let value = core?.invokeMethod("originalLanguageOf", withArguments: [["language": language]]), value.isString else { return nil }
         return value.toString()
     }
+
+    /// The debrid service's "being downloaded" notice (or a broken file) instead of the film:
+    /// far too short for what was asked. Same rule as the TVs (isPlaceholderVideo).
+    func isPlaceholder(duration: Double, meta: MetaDetail, video: Video?) -> Bool {
+        var expected: JSONObject = [:]
+        if let s = video?.season { expected["season"] = s }
+        if let runtime = meta.runtime, let seconds = core?.invokeMethod("runtimeSecondsOf", withArguments: [runtime]), seconds.isNumber {
+            expected["runtimeSec"] = seconds.toDouble()
+        }
+        guard let result = core?.invokeMethod("isPlaceholderVideo", withArguments: [duration, expected]) else { return duration > 0 && duration < 120 }
+        return result.toBool()
+    }
 }

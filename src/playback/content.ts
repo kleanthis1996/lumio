@@ -32,6 +32,18 @@ export function runtimeSecondsOf(runtime: string | undefined): number | undefine
   return total >= 600 && total <= 6 * 3600 ? total : undefined;
 }
 
+/**
+ * A video far too short to be what was asked for: the "being downloaded to debrid" notice a
+ * debrid service plays while it fetches a version it doesn't have yet (or a broken file).
+ * Under 2 minutes always; for a film with a known runtime, under a quarter of it (max 15 min).
+ */
+export function isPlaceholderVideo(durationSec: number, expected?: { runtimeSec?: number; season?: number }): boolean {
+  if (!(durationSec > 0) || !Number.isFinite(durationSec)) return false;
+  if (durationSec < 120) return true;
+  const runtime = expected?.season === undefined ? expected?.runtimeSec : undefined;
+  return !!runtime && durationSec < runtime * 0.25 && durationSec < 15 * 60;
+}
+
 /** What Smart Play checks each source against. */
 export function expectedContent(meta: Pick<MetaDetail, 'name' | 'year' | 'runtime' | 'language' | 'type'>, video: Pick<Video, 'season' | 'episode'> | null): ExpectedContent {
   const episode = video && video.season != null && video.episode != null;

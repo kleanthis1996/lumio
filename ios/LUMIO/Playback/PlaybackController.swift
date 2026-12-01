@@ -92,6 +92,14 @@ final class PlaybackController: ObservableObject {
         case .readyToPlay:
             guard status != .playing else { return }
             watchdog?.cancel()
+            let sourceAttempt = attempt
+            Task {
+                // A short notice video instead of the film: try the next version.
+                guard let duration = try? await item.asset.load(.duration), duration.seconds.isFinite else { return }
+                if self.attempt == sourceAttempt, item === self.player.currentItem, LumioCore.shared.isPlaceholder(duration: duration.seconds, meta: self.meta, video: self.video), self.attempt + 1 < self.sources.count {
+                    self.next()
+                }
+            }
             status = .playing
             if startPosition > 5 {
                 player.seek(to: CMTime(seconds: startPosition, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
