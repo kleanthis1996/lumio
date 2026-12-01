@@ -358,15 +358,21 @@ struct PinnedHeader<Content: View>: View {
             .padding(.top, topInset)
             .padding(.bottom, 10)
             .background {
-                // Always a soft dark fade behind the header, reaching a little below it, so the
-                // logo and buttons never mix with the picture underneath; stronger once scrolled.
-                LinearGradient(stops: [
-                    .init(color: Theme.midnight.opacity(scrolled ? 0.97 : 0.88), location: 0),
-                    .init(color: Theme.midnight.opacity(scrolled ? 0.9 : 0.6), location: 0.55),
-                    .init(color: Theme.midnight.opacity(0), location: 1),
+                // A frosted dark fade behind the header, reaching well below it: clearly there,
+                // but the picture still shows through; a little stronger once scrolled.
+                let fade = LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black.opacity(0.85), location: 0.55),
+                    .init(color: .black.opacity(0), location: 1),
                 ], startPoint: .top, endPoint: .bottom)
-                .padding(.bottom, -48)
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Theme.midnight.opacity(scrolled ? 0.82 : 0.68)
+                }
+                .mask(fade)
+                .padding(.bottom, -90)
                 .allowsHitTesting(false)
+                .environment(\.colorScheme, .dark)
                 .animation(.easeOut(duration: 0.25), value: scrolled)
             }
     }
