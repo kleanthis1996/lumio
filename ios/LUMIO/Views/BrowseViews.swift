@@ -53,6 +53,7 @@ struct CatalogGridView: View {
             }
             .padding(.horizontal, 28)
             .padding(.bottom, 130)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(ScreenBackground())
         .toolbar(.hidden, for: .navigationBar)
@@ -112,6 +113,7 @@ struct DiscoverView: View {
                 }
                 .padding(.horizontal, 28)
                 .padding(.bottom, 130)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(ScreenBackground())
             .toolbar(.hidden, for: .navigationBar)
@@ -198,6 +200,7 @@ struct SearchView: View {
                 }
                 .padding(.horizontal, 28)
                 .padding(.bottom, 130)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(ScreenBackground())
             .toolbar(.hidden, for: .navigationBar)
@@ -227,6 +230,7 @@ struct SearchView: View {
 /// My List as a grid.
 struct MyListView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var router: Router
 
     var body: some View {
         NavigationStack {
@@ -234,13 +238,35 @@ struct MyListView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     ScreenHeader(title: tr("tab.myList"))
                     if model.library.list.isEmpty {
-                        Text(tr("myList.empty")).font(.title3).foregroundStyle(Theme.muted)
+                        VStack(spacing: 18) {
+                            Image(systemName: "plus.rectangle.on.rectangle")
+                                .font(.system(size: 56, weight: .light))
+                                .foregroundStyle(Theme.ice)
+                            Text(tr("myList.emptyTitle"))
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(Theme.text)
+                            Text(tr("myList.empty"))
+                                .font(.title3)
+                                .foregroundStyle(Theme.muted)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 520)
+                            Button {
+                                router.tab = .discover
+                            } label: {
+                                Label(tr("myList.browse"), systemImage: "square.grid.2x2")
+                            }
+                            .buttonStyle(PlayPillStyle())
+                            .padding(.top, 8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 120)
                     } else {
                         PosterGrid(metas: model.library.list.map(\.preview))
                     }
                 }
                 .padding(.horizontal, 28)
                 .padding(.bottom, 130)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(ScreenBackground())
             .toolbar(.hidden, for: .navigationBar)

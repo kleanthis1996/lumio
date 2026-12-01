@@ -327,7 +327,7 @@ struct SettingsDetail: View {
             }
             .padding(.horizontal, 28)
             .padding(.bottom, 130)
-            .frame(maxWidth: 980)
+            .frame(maxWidth: 980, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .background(ScreenBackground())

@@ -43,6 +43,7 @@ struct MainTabs: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            ScreenBackground()
             Group {
                 switch router.tab {
                 case .home: HomeView()

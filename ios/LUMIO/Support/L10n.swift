@@ -26,6 +26,8 @@ func tr(_ key: String, _ values: [String: String] = [:]) -> String {
 enum Strings {
     static let en: [String: String] = [
         "common.tryAgain": "Try again",
+        "myList.emptyTitle": "Your list is empty",
+        "myList.browse": "Find something to watch",
         "profiles.choose": "Choose a profile to continue",
         "profiles.changePicture": "Change picture",
         "signin.showPassword": "Show password",
@@ -52,7 +54,7 @@ enum Strings {
         "discover.all": "All",
         "search.prompt": "Films and series",
         "search.none": "Nothing found for “{query}”.",
-        "myList.empty": "Titles you add with “My List” appear here, on every device.",
+        "myList.empty": "Tap “My List” on any film or series to keep it here. Your list is the same on every device.",
         "settings.subtitle": "Personalize your LUMIO experience",
         "settings.profiles": "Profiles",
         "settings.syncHint": "Keep your library, progress and settings up to date",
@@ -159,6 +161,8 @@ enum Strings {
 
     static let el: [String: String] = [
         "common.tryAgain": "Δοκιμάστε ξανά",
+        "myList.emptyTitle": "Η λίστα σας είναι άδεια",
+        "myList.browse": "Βρείτε κάτι να δείτε",
         "profiles.choose": "Επιλέξτε προφίλ για να συνεχίσετε",
         "profiles.changePicture": "Αλλαγή εικόνας",
         "signin.showPassword": "Εμφάνιση κωδικού",
@@ -185,7 +189,7 @@ enum Strings {
         "discover.all": "Όλα",
         "search.prompt": "Ταινίες και σειρές",
         "search.none": "Δεν βρέθηκε τίποτα για «{query}».",
-        "myList.empty": "Οι τίτλοι που προσθέτετε στη «Λίστα μου» εμφανίζονται εδώ, σε κάθε συσκευή.",
+        "myList.empty": "Πατήστε «Η λίστα μου» σε μια ταινία ή σειρά για να την κρατήσετε εδώ. Η λίστα σας είναι ίδια σε κάθε συσκευή.",
         "settings.subtitle": "Προσαρμόστε το LUMIO στα μέτρα σας",
         "settings.profiles": "Προφίλ",
         "settings.syncHint": "Η λίστα, η πρόοδος και οι ρυθμίσεις σας πάντα ενημερωμένες",
