@@ -110,15 +110,7 @@ struct DiscoverView: View {
                     } else if failed {
                         ErrorBox(message: tr("home.rowFailed")) { Task { await load() } }
                     } else {
-                        ForEach(sections, id: \.title) { section in
-                            VStack(alignment: .leading, spacing: 14) {
-                                Text(section.title)
-                                    .font(.title2.weight(.bold))
-                                    .foregroundStyle(Theme.text)
-                                PosterGrid(metas: section.metas)
-                            }
-                            .padding(.top, 6)
-                        }
+                        PosterGrid(metas: results)
                     }
                 }
                 .padding(.horizontal, 28)
@@ -232,7 +224,15 @@ struct SearchView: View {
                     } else if searched && results.isEmpty {
                         Text(tr("search.none", ["query": query])).font(.title3).foregroundStyle(Theme.muted)
                     } else {
-                        PosterGrid(metas: results)
+                        ForEach(sections, id: \.title) { section in
+                            VStack(alignment: .leading, spacing: 14) {
+                                Text(section.title)
+                                    .font(.title2.weight(.bold))
+                                    .foregroundStyle(Theme.text)
+                                PosterGrid(metas: section.metas)
+                            }
+                            .padding(.top, 6)
+                        }
                     }
                 }
                 .padding(.horizontal, 28)
