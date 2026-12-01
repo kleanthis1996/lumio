@@ -162,6 +162,8 @@ struct HeroCarousel: View {
             if items.isEmpty {
                 Color.clear.frame(height: 110 + topInset)
             } else {
+                // Only the text and buttons swipe; the pictures sit behind the whole top of the
+                // page (see backdrop) so nothing cuts them off where the banner ends.
                 TabView(selection: $index) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                         slide(details[item.id]?.preview ?? item, detail: details[item.id])
@@ -171,13 +173,6 @@ struct HeroCarousel: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .frame(width: width, height: heroHeight)
-                .background(alignment: .bottom) {
-                    // The banner's frosted lower edge continues a little into the page below,
-                    // so there is no line where the banner ends.
-                    FrostFade(from: .top, darkness: 0.5)
-                        .frame(height: 140)
-                        .offset(y: 140)
-                }
                 HStack(spacing: 8) {
                     ForEach(0..<items.count, id: \.self) { i in
                         Circle().fill(i == index ? Theme.text : Theme.text.opacity(0.35)).frame(width: 8, height: 8)
@@ -188,6 +183,7 @@ struct HeroCarousel: View {
             }
         }
         .frame(width: width)
+        .background(alignment: .top) { backdrop }
         .task(id: row?.id) {
             if let row { await catalogs.load(row) }
         }
@@ -216,13 +212,34 @@ struct HeroCarousel: View {
 
     private var heroHeight: CGFloat { min(640, max(460, width * 0.62)) + topInset }
 
+    /// The current title's picture, crossfading between slides, reaching below the banner and
+    /// fading out slowly over the rows: there is no edge where the banner ends.
+    private var backdrop: some View {
+        let height = heroHeight + 260
+        let fade = LinearGradient(stops: [
+            .init(color: .black, location: 0),
+            .init(color: .black, location: 0.42),
+            .init(color: .black.opacity(0.55), location: 0.68),
+            .init(color: .black.opacity(0.18), location: 0.85),
+            .init(color: .clear, location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+        return ZStack {
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                FillImage(url: (details[item.id]?.preview ?? item).background ?? item.poster)
+                    .opacity(i == index ? 1 : 0)
+            }
+        }
+        .frame(width: width, height: height)
+        .mask(fade)
+        // Darker on the left, behind the text, and softly at the top, behind the header.
+        .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.7), Theme.midnight.opacity(0.2), .clear], startPoint: .leading, endPoint: .trailing).mask(fade))
+        .animation(.easeInOut(duration: 0.7), value: index)
+        .allowsHitTesting(false)
+    }
+
     private func slide(_ meta: MetaPreview, detail: MetaDetail?) -> some View {
         ZStack(alignment: .bottomLeading) {
-            FadingBackdrop(url: meta.background ?? meta.poster)
-            // The same frosted glass as the header, across the banner's lower part (behind the
-            // text and buttons), so the banner melts into the page instead of ending.
-            FrostFade(from: .bottom, darkness: 0.5)
-                .frame(height: min(320, heroHeight * 0.5))
+            Color.clear
             VStack(alignment: .leading, spacing: 14) {
                 Text(isNew(meta) ? tr("home.newRelease") : tr("home.featured"))
                     .font(.footnote.weight(.semibold))
