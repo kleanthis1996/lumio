@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import { Screen } from '../../app/AppShell';
 import { navigate, paths } from '../../app/router';
 import { Button, Chip } from '../../components/buttons/Button';
-import { PosterCard } from '../../components/cards/Cards';
+import { Artwork, PosterCard } from '../../components/cards/Cards';
+import { Icon, type IconName } from '../../components/icons';
 import { Row } from '../../components/carousels/Row';
 import { EmptyState, ErrorState, SkeletonGrid } from '../../components/feedback/Feedback';
-import { useActiveAddons, useMergedCatalogs } from '../../hooks/useCatalog';
+import { useActiveAddons, useCatalogRow, useMergedCatalogs } from '../../hooks/useCatalog';
 import { genreLabel, useT } from '../../i18n';
 import type { MetaPreview } from '../../integrations/stremio/types';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
@@ -17,6 +18,9 @@ import { availableMoods, bestFirst, genreSources, MOODS, newestFirst, pickSurpri
  * for?"), big mood tiles, a Surprise me button and two ready-made rows. A mood opens its best
  * matches, highest rated first. Full catalog filters live in Movies and Series.
  */
+/** The "Suggest something" list, opened like a mood. */
+const FOR_YOU = 'for-you';
+
 export function DiscoverHub({ type: routeType, genre, mood: moodId }: { type?: string; genre?: string; mood?: string }) {
   const addons = useActiveAddons();
   const type: DiscoverType = routeType === 'movie' || routeType === 'series' ? routeType : 'all';
@@ -28,6 +32,7 @@ export function DiscoverHub({ type: routeType, genre, mood: moodId }: { type?: s
   }, [moodId, genre]);
 
   if (addons.length === 0) return <NoSources />;
+  if (moodId === FOR_YOU) return <ForYou type={type} />;
   return mood ? <MoodResults mood={mood} genre={genre} type={type} /> : <Moods type={type} />;
 }
 
@@ -99,46 +104,55 @@ function Moods({ type }: { type: DiscoverType }) {
   const topItems = useMemo(() => bestFirst(top.data ?? []), [top.data]);
   const freshItems = useMemo(() => newestFirst(fresh.data ?? []), [fresh.data]);
   const excluded = useExcluded();
+  const canPick = topItems.length > 0 || freshItems.length > 0;
   const surprise = () => {
     const pick = pickSurprise([...topItems, ...freshItems], excluded);
     if (pick) navigate(paths.details(pick.type, pick.id));
   };
-  const setType = (next: DiscoverType) => navigate(paths.discover(next === 'all' ? undefined : next), { replace: true });
+
+  const actions: { id: string; icon: IconName; title: string; hint: string; run: () => void; disabled?: boolean }[] = [
+    { id: 'suggest', icon: 'sparkle', title: t('discover.suggest'), hint: t('discover.suggestHint'), run: () => navigate(paths.discover(type === 'all' ? undefined : type, undefined, FOR_YOU)) },
+    { id: 'surprise', icon: 'dice', title: t('discover.surpriseTitle'), hint: t('discover.surpriseHint'), run: surprise, disabled: !canPick },
+    { id: 'genres', icon: 'sliders', title: t('discover.byGenre'), hint: t('discover.byGenreHint'), run: () => navigate(type === 'series' ? paths.series() : paths.movies()) },
+  ];
 
   return (
-    <Screen
-      title={t('nav.discover')}
-      className="screen--discover-hub"
-      actions={
-        <Button variant="primary" icon="sparkle" navId="discover:surprise" disabled={!topItems.length && !freshItems.length} onClick={surprise}>
-          {t('discover.surprise')}
-        </Button>
-      }
-    >
-      <section className="discover-question">
-        <h2 className="discover-question__title">{t('discover.question')}</h2>
-        <div className="discover-question__types" data-nav-row="discover-type">
-          <TypeChips type={type} onChange={setType} />
-        </div>
-        <div className="mood-grid">
-          {moods.map((m, i) => (
-            <button
-              key={m.id}
-              type="button"
-              className="mood-tile"
-              data-nav=""
-              data-nav-id={`mood:${m.id}`}
-              data-nav-autofocus={i === 0 ? '' : undefined}
-              onClick={() => navigate(paths.discover(type === 'all' ? undefined : type, undefined, m.id))}
-            >
-              <span className="mood-tile__emoji" aria-hidden="true">
-                {m.emoji}
-              </span>
-              <span className="mood-tile__label">{t(m.label)}</span>
-            </button>
-          ))}
-        </div>
-      </section>
+    <Screen className="screen--discover-hub screen--discover-new">
+      <header className="discover-hero">
+        <h1 className="discover-hero__title">{t('nav.discover')}</h1>
+        <p className="discover-hero__lead">{t('discover.lead')}</p>
+      </header>
+      <div className="discover-actions" data-nav-row="discover-actions">
+        {actions.map((a, i) => (
+          <button
+            key={a.id}
+            type="button"
+            className="discover-action"
+            data-nav=""
+            data-nav-id={`discover:${a.id}`}
+            data-nav-autofocus={i === 0 ? '' : undefined}
+            disabled={a.disabled}
+            onClick={a.run}
+          >
+            <Icon name={a.icon} size="3rem" />
+            <span className="discover-action__title">{a.title}</span>
+            <span className="discover-action__hint">{a.hint}</span>
+          </button>
+        ))}
+      </div>
+
+      {moods.length ? (
+        <section className="row discover-collections" aria-label={t('discover.collections')}>
+          <header className="row__header">
+            <h2 className="row__title">{t('discover.collections')}</h2>
+          </header>
+          <div className="row__track collection-track" data-nav-row="discover-collections" data-nav-scroll="x">
+            {moods.map((m) => (
+              <CollectionTile key={m.id} mood={m} type={type} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <div className="rows">
         <Row rowId="discover-top" title={t('discover.row.topRated')} status={top.status === 'error' ? 'error' : topItems.length ? 'success' : top.isLoading ? 'loading' : 'empty'} error={top.error} onRetry={top.refetch}>
@@ -148,7 +162,52 @@ function Moods({ type }: { type: DiscoverType }) {
           <Cards rowId="discover-new" items={freshItems} />
         </Row>
       </div>
+    </Screen>
+  );
+}
 
+/** A collection: the category's name over a picture from one of its own top titles. */
+function CollectionTile({ mood, type }: { mood: Mood; type: DiscoverType }) {
+  const { t } = useT();
+  const addons = useActiveAddons();
+  const source = useMemo(() => genreSources(addons, mood.genres, typesFor(type))[0] ?? null, [addons, mood, type]);
+  const row = useCatalogRow(source?.ref ?? null, source?.extra ?? {});
+  const picture = useMemo(() => (row.data ?? []).find((m) => m.background)?.background, [row.data]);
+  return (
+    <button type="button" className="collection-tile" data-nav="" data-nav-id={`mood:${mood.id}`} onClick={() => navigate(paths.discover(type === 'all' ? undefined : type, undefined, mood.id))}>
+      <span className="collection-tile__art">{picture ? <Artwork src={picture} alt="" shape="landscape" /> : null}</span>
+      <span className="collection-tile__shade" />
+      <span className="collection-tile__label">{t(mood.short)}</span>
+    </button>
+  );
+}
+
+/** "Suggest something": highly rated and new titles you haven't watched or started, best first. */
+function ForYou({ type }: { type: DiscoverType }) {
+  const { t } = useT();
+  const addons = useActiveAddons();
+  const types = typesFor(type);
+  const top = useMergedCatalogs(rowSources(addons, types, 'imdbRating'), 60);
+  const fresh = useMergedCatalogs(rowSources(addons, types, 'year'), 60);
+  const excluded = useExcluded();
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    return bestFirst([...(top.data ?? []), ...(fresh.data ?? [])]).filter((m) => !excluded.has(m.id) && !seen.has(m.id) && (seen.add(m.id), true));
+  }, [top.data, fresh.data, excluded]);
+  const loading = !top.data && !fresh.data && (top.isLoading || fresh.isLoading);
+  return (
+    <Screen title={t('discover.forYou')} back className="screen--discover-hub">
+      {top.status === 'error' && fresh.status === 'error' ? (
+        <ErrorState title={t('discover.loadFailed')} message={t('error.friendly.generic')} onRetry={() => (top.refetch(), fresh.refetch())} />
+      ) : loading ? (
+        <SkeletonGrid />
+      ) : items.length === 0 ? (
+        <EmptyState icon="discover" title={t('discover.nothing')} message={t('discover.moodEmpty')} />
+      ) : (
+        <div className="poster-grid">
+          <Cards rowId="discover-result" items={items} firstAutoFocus />
+        </div>
+      )}
     </Screen>
   );
 }

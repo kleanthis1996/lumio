@@ -219,8 +219,11 @@ class FocusManager {
       // The user already moved somewhere inside the screen — respect it.
       const cur = this.current();
       if (cur && waited > 0 && cur.closest('[data-nav-zone="content"], [data-nav-scope]') && !cur.closest('[data-nav-zone="nav"]')) return done();
-      if (this.focusPreferred(waited > 400)) return done();
-      if (waited < 2500) return void requestAnimationFrame(attempt);
+      // While the page still shows loading placeholders, only its chosen first item will do:
+      // never settle on "Back" just because the titles are a moment late.
+      const busy = !!document.querySelector('[data-nav-zone="content"] .skeleton, [data-nav-zone="content"] [aria-busy="true"]');
+      if (this.focusPreferred(!busy && waited > 400)) return done();
+      if (waited < (busy ? 8000 : 2500)) return void requestAnimationFrame(attempt);
       if (!this.current()) this.focusDefault();
       done();
     };

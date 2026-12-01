@@ -419,10 +419,16 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.equal(await page.textContent('[data-nav-id="filters:open"]'), 'Filters');
   });
 
-  it('discover: pick a mood, see its best titles, Back returns to the moods', async () => {
+  it('discover: "Suggest something" lists unwatched picks; a collection shows its best titles; Back returns', async () => {
     await goto('/discover', 1200);
-    assert.ok(await page.isVisible('text=What are you in the mood for?'));
-    await waitForFocus((id) => id?.startsWith('mood:'));
+    assert.ok(await page.isVisible('text=Featured collections'));
+    assert.equal(await waitForFocus((id) => id === 'discover:suggest'), 'discover:suggest', 'opens on "Suggest something"');
+    await press('Enter');
+    await waitForFocus((id) => id?.startsWith('discover-result:'));
+    assert.match(await page.evaluate(() => location.hash), /mood=for-you/);
+    await press('Escape');
+    await waitForFocus((id) => id === 'discover:suggest');
+    await pressUntil('ArrowDown', (id) => id?.startsWith('mood:'), 4);
     const mood = await focusedId();
     await press('Enter');
     await waitForFocus((id) => id?.startsWith('discover-result:'));
