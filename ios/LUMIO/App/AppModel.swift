@@ -39,6 +39,15 @@ final class AppModel: ObservableObject {
     /// Bumped to rebuild the screens when the language changes.
     @Published private(set) var languageVersion = 0
 
+    /// Versions that didn't play on this device recently (source id → count, last time in ms):
+    /// they go down the list next time, as on the TVs.
+    private(set) var failedSources: [String: (count: Int, lastAt: Double)] = [:]
+
+    func recordFailure(_ sourceId: String) {
+        let prev = failedSources[sourceId]
+        failedSources[sourceId] = ((prev?.count ?? 0) + 1, nowMs())
+    }
+
     private let cloud = CloudClient.shared
     private var syncTask: Task<Void, Never>?
     private var pendingSync: Task<Void, Never>?

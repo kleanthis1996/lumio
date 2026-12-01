@@ -50,7 +50,7 @@ final class PlaybackController: ObservableObject {
             status = .failed(replies.isEmpty ? tr("player.noSources") : tr("player.addonsFailed"))
             return
         }
-        let plan = LumioCore.shared.planSources(replies: replies, meta: meta, video: video, preferredAudio: model.settings.audioLanguage)
+        let plan = LumioCore.shared.planSources(replies: replies, meta: meta, video: video, preferredAudio: model.settings.audioLanguage, failures: model.failedSources)
         sources = plan.sources
         guard !sources.isEmpty else {
             let mkv = (plan.skipped["unsupported-container"] ?? 0) > 0
@@ -100,6 +100,15 @@ final class PlaybackController: ObservableObject {
                     self.next()
                 }
             }
+            Task {
+                // Sound but no picture: Apple's player can't show this file's video
+                // (for example HEVC stored as "hev1"). Treat it as a failed version.
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                guard self.attempt == sourceAttempt, item === self.player.currentItem, item.presentationSize == .zero else { return }
+                let noVideo = !(await Self.hasPlayableVideoTrack(item))
+                let soundOnly = self.player.currentTime().seconds > self.startPosition + 2
+                if noVideo || soundOnly { self.next() }
+            }
             status = .playing
             if startPosition > 5 {
                 player.seek(to: CMTime(seconds: startPosition, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -113,8 +122,18 @@ final class PlaybackController: ObservableObject {
         }
     }
 
+    /// True when the file has a video track Apple's player says it can play.
+    private static func hasPlayableVideoTrack(_ item: AVPlayerItem) async -> Bool {
+        guard let tracks = try? await item.asset.loadTracks(withMediaType: .video) else { return false }
+        for track in tracks {
+            if let playable = try? await track.load(.isPlayable), playable { return true }
+        }
+        return false
+    }
+
     /// Another source: the same position, the next best version.
     private func next() {
+        if attempt < sources.count { model.recordFailure(sources[attempt].id) }
         attempt += 1
         guard attempt < min(sources.count, Self.maxAttempts) else {
             player.replaceCurrentItem(with: nil)
