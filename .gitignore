@@ -76,3 +76,8 @@ dist-webos/
 # Shared core bundle for iOS (npm run build:core)
 dist-core/
 *.ipk
+
+# Xcode: per-Mac settings, and the Supabase CLI working folder
+xcuserdata/
+ios/LUMIO.xcodeproj/project.xcworkspace/
+cloud/supabase/.temp/

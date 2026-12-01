@@ -94,7 +94,9 @@ struct HomeView: View {
                                     }
                                 }
                                 .padding(.horizontal, 28)
+                                .padding(.vertical, 8)
                             }
+                            .scrollClipDisabled()
                         }
                     }
                     if rows.isEmpty && model.library.continueWatching.isEmpty {
@@ -278,8 +280,9 @@ struct CatalogRowView: View {
                         }
                     }
                     .padding(.horizontal, 28)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 8)
                 }
+                .scrollClipDisabled()
             case .failed:
                 HStack {
                     Text(tr("home.rowFailed")).foregroundStyle(Theme.muted)

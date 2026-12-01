@@ -106,6 +106,7 @@ struct ProfilesView: View {
             }
         }
         .frame(maxWidth: 820)
+        .padding(24)
     }
 
     private func load() async {

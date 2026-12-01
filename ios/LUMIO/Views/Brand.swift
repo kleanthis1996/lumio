@@ -293,13 +293,13 @@ struct FloatingTabBar: View {
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .background {
                         if selection == tab {
-                            Capsule()
-                                .fill(LinearGradient(colors: [Theme.violet.opacity(0.45), Theme.violet.opacity(0.12)], startPoint: .bottom, endPoint: .top))
-                                .overlay(alignment: .bottom) {
-                                    Capsule().fill(Theme.ice).frame(width: 34, height: 3).shadow(color: Theme.accent, radius: 6).offset(y: 1)
-                                }
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                            // Lit like the selected profile: bright outline, violet glow around it.
+                            RoundedRectangle(cornerRadius: 22)
+                                .fill(LinearGradient(colors: [Theme.violet.opacity(0.75), Theme.indigo], startPoint: .bottom, endPoint: .top))
+                                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.ice, lineWidth: 2))
+                                .shadow(color: Theme.violet.opacity(0.9), radius: 14)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 1)
                         }
                     }
                 }

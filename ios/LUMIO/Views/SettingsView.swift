@@ -135,9 +135,13 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .padding(.vertical, 6)
-                .padding(.horizontal, 4)
+                // Room for the selected profile's glow, which the row must not cut off.
+                .padding(.vertical, 24)
+                .padding(.horizontal, 24)
             }
+            .scrollClipDisabled()
+            .padding(.horizontal, -24)
+            .padding(.vertical, -18)
         }
     }
 
