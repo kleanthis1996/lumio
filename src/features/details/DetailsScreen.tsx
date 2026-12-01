@@ -26,20 +26,25 @@ import { friendlyMessage } from '../../integrations/stremio/client/errors';
 import { sizedImageUrl } from '../../performance/images';
 import { artWidth } from '../../stores/performance';
 
+type DetailsTab = 'episodes' | 'about' | 'cast' | 'similar';
+
 function Facts({ meta, quality }: { meta: MetaDetail; quality: string | null }) {
   const { t } = useT();
+  const isSeries = meta.videos.length > 0 && meta.type !== 'movie';
+  const seasons = isSeries ? seasonsOf(meta.videos).filter((s) => s > 0).length : 0;
   const typeName = meta.type === 'series' ? t('details.typeSeries') : meta.type === 'movie' ? t('details.typeFilm') : meta.type;
   return (
     <div className="details__facts">
-      <span className="fact fact--strong">{typeName}</span>
+      <span className="fact">{typeName}</span>
       {meta.releaseInfo ?? meta.year ? <span className="fact">{meta.releaseInfo ?? meta.year}</span> : null}
-      {meta.runtime ? <span className="fact">{meta.runtime.replace('min', t('common.minutesShort'))}</span> : null}
+      {seasons > 0 ? <span className="fact">{seasons === 1 ? t('details.oneSeason') : t('details.seasonsCount', { n: seasons })}</span> : null}
+      {!isSeries && meta.runtime ? <span className="fact">{meta.runtime.replace('min', t('common.minutesShort'))}</span> : null}
       {meta.imdbRating ? (
         <span className="fact fact--rating">
           <Icon name="star" size="0.95em" /> {meta.imdbRating.toFixed(1)}
         </span>
       ) : null}
-      {quality ? <span className="fact fact--quality">{quality}</span> : null}
+      {quality ? <span className="fact">{quality}</span> : null}
       {isDemoAddonId(meta.sourceAddonId) ? <span className="fact fact--demo">{t('demo.title')}</span> : null}
     </div>
   );
@@ -54,30 +59,30 @@ function Episodes({ meta }: { meta: MetaDetail }) {
   const watched = libraryStore.use((s) => s.watched);
   const contSeason = cont?.season;
   const [season, setSeason] = useState<number | undefined>(contSeason ?? seasons.find((s) => s > 0) ?? seasons[0]);
+  const [choosing, setChoosing] = useState(false);
   const episodes = meta.videos.filter((v) => (seasons.length ? v.season === season : true));
 
   if (meta.videos.length === 0) return <EmptyState icon="series" title={t('details.noEpisodes')} message={t('details.noEpisodesHint')} />;
 
+  const seasonName = (s: number | undefined) => (s === 0 ? t('details.specials') : t('details.seasonN', { n: s ?? 1 }));
   const play = (v: Video) => navigate(paths.player(meta.type, meta.id, v.id));
   return (
     <section className="episodes" aria-label={t('details.episodes')}>
-      {seasons.length > 1 ? (
-        <div className="filter-row">
-          <span className="filter-row__label">{t('details.season')}</span>
-          <div className="filter-row__chips" data-nav-row="seasons" data-nav-scroll="x">
-            {seasons.map((s) => (
-              <Chip key={s} selected={s === season} navId={`season:${s}`} onClick={() => setSeason(s)}>
-                {s === 0 ? t('details.specials') : t('details.seasonN', { n: s })}
-              </Chip>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      <div className="episodes__bar" data-nav-row="seasons">
+        {seasons.length > 1 ? (
+          <button type="button" className="season-pick" onClick={() => setChoosing(true)} data-nav="" data-nav-id="details:season" aria-haspopup="dialog">
+            <span>{seasonName(season)}</span>
+            <Icon name="up" size="1.1em" className="season-pick__arrow" />
+          </button>
+        ) : null}
+        <span className="episodes__count">{episodes.length === 1 ? t('details.oneEpisode') : t('details.episodesCount', { n: episodes.length })}</span>
+      </div>
       <ol className="episode-list">
         {episodes.map((v) => {
           const p = progress[v.id];
           const isWatched = !!watched[v.id];
           const fraction = progressFraction(p);
+          const inProgress = !!p && fraction > 0 && !isWatched;
           return (
             <li key={v.id} className={`episode ${isWatched ? 'is-watched' : ''} ${cont?.videoId === v.id ? 'is-next' : ''}`} data-nav-row={`ep:${v.id}`}>
               <button type="button" className="episode__main" onClick={() => play(v)} data-nav="" data-nav-id={`ep:${v.id}`} aria-label={t('details.playEpisode', { episode: v.episode ?? '', title: v.title })}>
@@ -86,19 +91,25 @@ function Episodes({ meta }: { meta: MetaDetail }) {
                   <span className="episode__play">
                     <Icon name="play" size="1.5rem" />
                   </span>
-                  {fraction > 0 && !isWatched ? <ProgressBar value={fraction} className="episode__progress" /> : null}
                 </span>
                 <span className="episode__text">
                   <span className="episode__title">
-                    {v.episode != null ? <span className="episode__num">{v.episode}.</span> : null} {v.title}
+                    {v.episode != null ? `${v.episode}. ` : null}
+                    {v.title}
                   </span>
                   <span className="episode__meta">
-                    {tr.date(v.released)}
-                    {p && fraction > 0 && !isWatched ? ` · ${t('time.minutesLeft', { minutes: Math.max(1, Math.round((p.duration - p.position) / 60)) })}` : null}
-                    {isWatched ? ` · ${t('details.watched')}` : null}
-                    {cont?.videoId === v.id ? ` · ${t('details.upNext')}` : null}
+                    {[meta.runtime ? meta.runtime.replace('min', t('common.minutesShort')) : tr.date(v.released), isWatched ? t('details.watched') : null, cont?.videoId === v.id && !inProgress ? t('details.upNext') : null]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
-                  {v.overview ? <span className="episode__overview">{v.overview}</span> : null}
+                  {inProgress ? (
+                    <span className="episode__progress-line">
+                      <ProgressBar value={fraction} />
+                      <span>{t('time.minutesLeft', { minutes: Math.max(1, Math.round((p.duration - p.position) / 60)) })}</span>
+                    </span>
+                  ) : v.overview ? (
+                    <span className="episode__overview">{v.overview}</span>
+                  ) : null}
                 </span>
               </button>
               <button
@@ -117,7 +128,76 @@ function Episodes({ meta }: { meta: MetaDetail }) {
           );
         })}
       </ol>
+      {choosing ? (
+        <Modal title={t('details.chooseSeason')} side onClose={() => setChoosing(false)}>
+          <div className="season-list" data-nav-row="season-list">
+            {seasons.map((s) => (
+              <Chip
+                key={s}
+                selected={s === season}
+                navId={`season:${s}`}
+                onClick={() => {
+                  setSeason(s);
+                  setChoosing(false);
+                }}
+              >
+                {seasonName(s)}
+              </Chip>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
     </section>
+  );
+}
+
+function About({ meta }: { meta: MetaDetail }) {
+  const tr = useT();
+  const { t } = tr;
+  const rows: [string, string][] = [];
+  if (meta.genres.length) rows.push([t('details.genres'), meta.genres.map((g) => genreLabel(g, tr)).join(', ')]);
+  if (meta.releaseInfo ?? meta.year) rows.push([t('details.released'), String(meta.releaseInfo ?? meta.year)]);
+  if (meta.runtime) rows.push([t('details.runtime'), meta.runtime.replace('min', t('common.minutesShort'))]);
+  if (meta.directors.length) rows.push([meta.directors.length > 1 ? t('details.directors') : t('details.director'), meta.directors.join(', ')]);
+  if (meta.writers.length) rows.push([t('details.writers'), meta.writers.slice(0, 4).join(', ')]);
+  if (meta.country) rows.push([t('details.country'), meta.country]);
+  if (meta.awards) rows.push([t('details.awards'), meta.awards]);
+  return (
+    <section className="about">
+      {meta.description ? <p className="about__text">{meta.description}</p> : null}
+      {rows.length ? (
+        <dl className="about__facts">
+          {rows.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </section>
+  );
+}
+
+function CastList({ meta }: { meta: MetaDetail }) {
+  const { t } = useT();
+  if (!meta.cast.length) return <p className="about__text">{t('details.noCast')}</p>;
+  return (
+    <ul className="cast-list">
+      {meta.cast.slice(0, 18).map((name) => (
+        <li key={name} className="cast-person">
+          <span className="cast-person__face" aria-hidden="true">
+            {name
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0])
+              .join('')}
+          </span>
+          <span className="cast-person__name">{name}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -131,7 +211,7 @@ function Similar({ meta }: { meta: MetaDetail }) {
   const genre = ref ? meta.genres.find((g) => genreOptions(ref.catalog).includes(g)) : undefined;
   const { data, status, error, refetch } = useCatalogRow(ref, genre ? { genre } : {});
   const items = (data ?? []).filter((m) => m.id !== meta.id);
-  if (!ref) return null;
+  if (!ref) return <p className="about__text">{tr.t('details.noSimilar')}</p>;
   const rowStatus = status === 'success' ? (items.length ? 'success' : 'empty') : status === 'error' ? 'error' : 'loading';
   return (
     <Row rowId="similar" title={genre ? tr.t('details.moreGenre', { genre: genreLabel(genre, tr) }) : tr.t('details.moreLikeThis')} status={rowStatus} error={error} onRetry={refetch}>
@@ -155,6 +235,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const watched = libraryStore.use((s) => s.watched);
   const [showSources, setShowSources] = useState(false);
   const [trailer, setTrailer] = useState<string | null>(null);
+  const [tab, setTab] = useState<DetailsTab | null>(null);
   // A title with a trailer: connect to YouTube now, so pressing "Trailer" starts it sooner.
   const hasTrailer = (meta.data?.trailerYtIds.length ?? 0) > 0;
   useEffect(() => {
@@ -165,7 +246,10 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const streams = useRankedStreams(type, target?.videoId ?? null, !!target);
   const quality = qualitySummary(streams.data?.ranked);
 
-  useEffect(() => setShowSources(false), [id]);
+  useEffect(() => {
+    setShowSources(false);
+    setTab(null);
+  }, [id]);
 
   if (addons.length === 0) {
     return (
@@ -196,6 +280,14 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const m = meta.data;
   const isSeries = m.videos.length > 0 && m.type !== 'movie';
   const resumeProgress = target.resumeAt ? progress[target.videoId] : undefined;
+  const tabs: DetailsTab[] = isSeries ? ['episodes', 'about', 'cast', 'similar'] : ['similar', 'about', 'cast'];
+  const current = tab ?? tabs[0];
+  const tabName: Record<DetailsTab, string> = { episodes: t('details.episodes'), about: t('details.about'), cast: t('details.cast'), similar: t('details.moreLikeThis') };
+  // The second line of the big button: which episode, and how much is left.
+  const ep = target.video?.season != null && target.video?.episode != null ? t('episode.short', { season: target.video.season, episode: target.video.episode }) : '';
+  const left = resumeProgress ? t('time.minutesLeft', { minutes: Math.max(1, Math.round((resumeProgress.duration - resumeProgress.position) / 60)) }) : '';
+  const playSub = [ep, left].filter(Boolean).join(' · ');
+  const playVerb = target.verb === 'resume' ? (isSeries ? t('action.continueWatching') : t('action.resume')) : target.verb === 'continue' ? t('action.continue') : t('action.play');
 
   return (
     <Screen className="screen--details" back>
@@ -204,68 +296,58 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
         <div className="details__shade" />
       </div>
       <div className="details" data-nav-top="">
-        <div className="details__poster">{m.poster ? <img src={sizedImageUrl(m.poster, Math.round(artWidth('poster') * 1.6), 'poster')} alt="" decoding="async" referrerPolicy="no-referrer" /> : null}</div>
         <div className="details__info">
           {m.logo ? <img className="details__logo" src={m.logo} alt={m.name} referrerPolicy="no-referrer" /> : <h1 className="details__title">{m.name}</h1>}
           <Facts meta={m} quality={quality} />
-          {m.genres.length ? <div className="details__genres">{m.genres.map((g) => genreLabel(g, tr)).join(' · ')}</div> : null}
+          {m.genres.length ? (
+            <div className="details__genres">
+              {m.genres.slice(0, 4).map((g) => (
+                <span key={g} className="genre-pill">
+                  {genreLabel(g, tr)}
+                </span>
+              ))}
+            </div>
+          ) : null}
           {m.description ? <p className="details__synopsis">{m.description}</p> : null}
-          <dl className="details__credits">
-            {m.directors.length ? (
-              <>
-                <dt>{m.directors.length > 1 ? t('details.directors') : t('details.director')}</dt>
-                <dd>{m.directors.join(', ')}</dd>
-              </>
-            ) : null}
-            {m.cast.length ? (
-              <>
-                <dt>{t('details.cast')}</dt>
-                <dd>{m.cast.slice(0, 6).join(', ')}</dd>
-              </>
-            ) : null}
-          </dl>
           <div className="details__actions" data-nav-row="details-actions">
-            <Button
-              variant="primary"
-              size="lg"
-              icon="play"
-              autoFocus
-              navId={`details:play:${m.id}`}
+            <button
+              type="button"
+              className="play-big"
+              data-nav=""
+              data-nav-id={`details:play:${m.id}`}
+              data-nav-autofocus=""
+              aria-label={playSub ? `${playVerb}, ${playSub}` : playVerb}
               onClick={() => (advanced && manualSources ? setShowSources(true) : navigate(paths.player(m.type, m.id, target.videoId)))}
             >
-              {playLabel(target, tr)}
-            </Button>
-            {resumeProgress || target.verb === 'resume' ? (
-              <Button size="lg" icon="restart" navId={`details:start-over:${m.id}`} onClick={() => navigate(paths.playerFresh(m.type, m.id, target.videoId))}>
-                {t('action.startOver')}
-              </Button>
-            ) : null}
+              <Icon name="play" size="1.6rem" />
+              <span className="play-big__text">
+                <span className="play-big__verb">{playVerb}</span>
+                {playSub ? <span className="play-big__sub">{playSub}</span> : null}
+              </span>
+            </button>
             <Button
               size="lg"
+              variant="ghost"
+              className="btn--outline"
               icon={saved ? 'check' : 'plus'}
               pressed={saved}
               navId={`details:list:${m.id}`}
               onClick={() => toast(libraryActions.toggle(m) ? t('list.added', { title: m.name }) : t('list.removed', { title: m.name }), 'success')}
             >
-              {saved ? t('list.inList') : t('list.addLong')}
+              {saved ? t('list.inList') : t('list.add')}
             </Button>
             {m.trailerYtIds.length ? (
-              <Button size="lg" icon="movie" navId={`details:trailer:${m.id}`} onClick={() => setTrailer(m.trailerYtIds[0])}>
+              <Button size="lg" variant="ghost" className="btn--outline" icon="movie" navId={`details:trailer:${m.id}`} onClick={() => setTrailer(m.trailerYtIds[0])}>
                 {t('details.trailer')}
               </Button>
             ) : null}
-            {advanced ? (
-              <Button size="lg" icon="sources" navId={`details:sources:${m.id}`} onClick={() => setShowSources(true)}>
-                {t('sources.button')}
+            {resumeProgress || target.verb === 'resume' ? (
+              <Button size="lg" variant="ghost" className="btn--outline" icon="restart" navId={`details:start-over:${m.id}`} onClick={() => navigate(paths.playerFresh(m.type, m.id, target.videoId))}>
+                {t('action.startOver')}
               </Button>
             ) : null}
+            {advanced ? <Button size="lg" variant="ghost" className="btn--outline" icon="sources" iconOnly label={t('sources.button')} navId={`details:sources:${m.id}`} onClick={() => setShowSources(true)} /> : null}
           </div>
-          {resumeProgress ? (
-            <div className="details__resume">
-              <ProgressBar value={progressFraction(resumeProgress)} />
-              <span>{t('time.minutesLeft', { minutes: Math.max(1, Math.round((resumeProgress.duration - resumeProgress.position) / 60)) })}</span>
-            </div>
-          ) : null}
           {streams.status === 'success' && streams.data && !streams.data.ranked.some((r) => r.eligibility.eligible) ? (
             <p className="notice notice--warn">
               <Icon name="alert" /> {t('details.notPlayable')}
@@ -275,8 +357,36 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
       </div>
       {trailer ? <TrailerPlayer ytId={trailer} title={m.name} onClose={() => setTrailer(null)} /> : null}
       <div className="details__below">
-        {isSeries ? <Episodes meta={m} /> : null}
-        <Similar meta={m} />
+        <div className="details-tabs" role="tablist" data-nav-row="details-tabs">
+          {tabs.map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={k === current}
+              className={`details-tab ${k === current ? 'is-active' : ''}`}
+              data-nav=""
+              data-nav-id={`details:tab:${k}`}
+              onClick={() => setTab(k)}
+              onFocus={() => setTab(k)}
+            >
+              {tabName[k]}
+            </button>
+          ))}
+        </div>
+        <div className={`details-panel ${current === 'episodes' && m.poster ? 'details-panel--with-art' : ''}`} role="tabpanel">
+          <div className="details-panel__main">
+            {current === 'episodes' ? <Episodes meta={m} /> : null}
+            {current === 'about' ? <About meta={m} /> : null}
+            {current === 'cast' ? <CastList meta={m} /> : null}
+            {current === 'similar' ? <Similar meta={m} /> : null}
+          </div>
+          {current === 'episodes' && m.poster ? (
+            <div className="details-panel__art" aria-hidden="true">
+              <img src={sizedImageUrl(m.poster, Math.round(artWidth('poster') * 1.6), 'poster')} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+            </div>
+          ) : null}
+        </div>
       </div>
       {showSources ? (
         <Modal title={t('sources.title')} wide onClose={() => setShowSources(false)}>

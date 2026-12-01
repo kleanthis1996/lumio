@@ -2552,3 +2552,365 @@
 .profiles__footer {
   margin-top: var(--space-6);
 }
+
+/* ---------------------------------------------------------------- details (redesign)
+   Big art on the right fading into the page, title and facts on the left, one big
+   "Play / Continue Watching" button with a few outlined ones, then tabs:
+   Episodes · About · Cast · More like this. */
+
+.screen--details .details__backdrop {
+  left: 28%;
+  max-height: 62rem;
+  height: 62rem;
+}
+
+.screen--details .details__backdrop img {
+  opacity: 0.95;
+  object-position: 50% 18%;
+}
+
+.screen--details .details__shade {
+  background:
+    linear-gradient(90deg, var(--lumio-midnight) 0%, rgb(7 7 26 / 0.72) 18%, rgb(7 7 26 / 0) 55%),
+    linear-gradient(0deg, var(--lumio-midnight) 0%, rgb(7 7 26 / 0.65) 22%, rgb(7 7 26 / 0) 50%),
+    linear-gradient(180deg, rgb(7 7 26 / 0.55) 0%, rgb(7 7 26 / 0) 18%);
+}
+
+.screen--details .details__info {
+  max-width: 60rem;
+  gap: var(--space-5);
+}
+
+.screen--details .details__logo {
+  max-width: 36rem;
+  max-height: 11rem;
+  filter: drop-shadow(0 0.4rem 1.2rem rgb(0 0 0 / 0.55));
+}
+
+.screen--details .details__facts {
+  font-size: var(--text-md);
+  color: var(--color-text);
+  gap: var(--space-2) var(--space-6);
+}
+
+.screen--details .fact--rating {
+  color: var(--color-text);
+}
+
+.screen--details .fact--rating .icon {
+  color: var(--color-warning);
+}
+
+.screen--details .details__genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.genre-pill {
+  padding: 0.35rem var(--space-5);
+  border: 1.5px solid rgb(220 207 255 / 0.35);
+  border-radius: var(--radius-pill);
+  background: rgb(16 17 43 / 0.55);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.screen--details .details__synopsis {
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+  max-width: 44rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.screen--details .details__actions {
+  align-items: center;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.play-big {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: 5.25rem;
+  padding: var(--space-3) var(--space-10) var(--space-3) var(--space-8);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, #f6f0ff 0%, #cdb6ff 100%);
+  color: var(--color-text-on-accent);
+  box-shadow: 0 0 2.5rem rgb(155 92 255 / 0.45);
+  text-align: left;
+  transition: transform var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.play-big:focus {
+  outline: none;
+  transform: scale(1.05);
+  box-shadow: 0 0 0 0.25rem var(--lumio-midnight), 0 0 0 0.5rem var(--lumio-ice), 0 0 3.5rem rgb(155 92 255 / 0.7);
+}
+
+.play-big__text {
+  display: flex;
+  flex-direction: column;
+}
+
+.play-big__verb {
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.15;
+}
+
+.play-big__sub {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
+  opacity: 0.8;
+}
+
+.btn--outline {
+  border: 2px solid rgb(220 207 255 / 0.45);
+  background: rgb(16 17 43 / 0.45);
+  color: var(--color-text);
+}
+
+.btn--outline[aria-pressed='true'] {
+  border-color: var(--lumio-violet);
+}
+
+.btn--outline:focus {
+  border-color: var(--color-text);
+}
+
+/* tabs */
+
+.details-tabs {
+  display: flex;
+  gap: var(--space-4);
+  border-bottom: 1px solid rgb(220 207 255 / 0.2);
+  margin-bottom: var(--space-8);
+}
+
+.details-tab {
+  position: relative;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: color var(--duration-fast), background var(--duration-fast);
+}
+
+.details-tab.is-active {
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.details-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: -1px;
+  height: 0.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--lumio-violet);
+  box-shadow: 0 0 1rem rgb(155 92 255 / 0.8);
+}
+
+.details-tab:focus {
+  outline: none;
+  color: var(--color-text);
+  background: rgb(155 92 255 / 0.2);
+  box-shadow: inset 0 0 0 2px var(--lumio-ice);
+}
+
+.details-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-10);
+  align-items: start;
+}
+
+.details-panel--with-art {
+  grid-template-columns: minmax(0, 1fr) 22rem;
+}
+
+.details-panel__art {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  aspect-ratio: 2 / 3;
+  background: var(--color-surface);
+  box-shadow: 0 0 2.5rem rgb(155 92 255 / 0.25);
+}
+
+.details-panel__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* episodes */
+
+.episodes__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.season-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 4rem;
+  padding: 0 var(--space-6) 0 var(--space-8);
+  border: 2px solid rgb(220 207 255 / 0.35);
+  border-radius: var(--radius-pill);
+  background: rgb(16 17 43 / 0.6);
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  transition: transform var(--duration-fast);
+}
+
+.season-pick__arrow {
+  transform: rotate(180deg);
+}
+
+.season-pick:focus {
+  outline: none;
+  background: var(--color-text);
+  color: var(--color-bg);
+  transform: scale(1.04);
+}
+
+.episodes__count {
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
+.season-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.screen--details .episode__main {
+  gap: var(--space-6);
+  padding: var(--space-3);
+  border: 2px solid transparent;
+  background: rgb(27 26 69 / 0.4);
+}
+
+.screen--details .episode.is-next .episode__main {
+  border-color: rgb(155 92 255 / 0.75);
+  background: rgb(155 92 255 / 0.1);
+  box-shadow: 0 0 1.5rem rgb(155 92 255 / 0.25);
+}
+
+.screen--details .episode__main:focus {
+  border-color: var(--lumio-ice);
+  background: var(--color-surface-raised);
+  box-shadow: 0 0 2rem rgb(155 92 255 / 0.45);
+}
+
+.screen--details .episode__thumb {
+  flex-basis: 15rem;
+}
+
+.screen--details .episode__play {
+  opacity: 1;
+  background: transparent;
+}
+
+.screen--details .episode__play .icon {
+  width: 3.25rem;
+  height: 3.25rem;
+  padding: 0.8rem;
+  border-radius: 50%;
+  background: rgb(7 7 26 / 0.6);
+  border: 2px solid rgb(245 247 252 / 0.8);
+}
+
+.screen--details .episode__text {
+  flex: 1;
+  gap: var(--space-2);
+}
+
+.screen--details .episode__meta {
+  font-size: var(--text-sm);
+}
+
+.episode__progress-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.episode__progress-line .progress {
+  flex: 1;
+  max-width: 34rem;
+}
+
+/* about & cast */
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  max-width: 80rem;
+}
+
+.about__text {
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+  color: rgb(245 247 252 / 0.9);
+}
+
+.about__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  gap: var(--space-6) var(--space-10);
+}
+
+.about__facts dt {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.about__facts dd {
+  font-size: var(--text-md);
+}
+
+.cast-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--space-8) var(--space-6);
+}
+
+.cast-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.cast-person__face {
+  display: grid;
+  place-items: center;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--lumio-indigo), rgb(155 92 255 / 0.55));
+  border: 1.5px solid rgb(220 207 255 / 0.3);
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.cast-person__name {
+  font-size: var(--text-sm);
+}
