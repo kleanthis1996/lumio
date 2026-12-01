@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
+import { LumioLogo } from '../../brand/LumioLogo';
 import { Spinner } from '../../components/feedback/Feedback';
 import { useT } from '../../i18n';
 
@@ -8,10 +9,13 @@ import { useT } from '../../i18n';
  * Shown when LUMIO opens and after "Who's watching?"; later visits to Home are instant.
  */
 let pending = true;
+/** After "Who's watching?" the loader looks exactly like that screen's own, so nothing changes. */
+let look: 'plain' | 'profiles' = 'plain';
 
 /** Call before going to Home after choosing a profile. */
 export function showHomeLoaderNext() {
   pending = true;
+  look = 'profiles';
 }
 
 const CHECK_MS = 150;
@@ -36,6 +40,7 @@ export function homeLooksReady(root: HTMLElement): boolean {
 export function HomeLoader({ scope }: { scope: RefObject<HTMLElement | null> }) {
   const { t } = useT();
   const [phase, setPhase] = useState<'waiting' | 'leaving' | 'done'>(pending ? 'waiting' : 'done');
+  const [style] = useState(look);
 
   useEffect(() => {
     if (phase !== 'waiting') return;
@@ -49,6 +54,7 @@ export function HomeLoader({ scope }: { scope: RefObject<HTMLElement | null> }) 
       if ((steady >= 2 && waited >= MIN_SHOW_MS) || waited >= MAX_WAIT_MS) {
         clearInterval(tick);
         pending = false;
+        look = 'plain';
         setPhase('leaving');
       }
     }, CHECK_MS);
@@ -71,6 +77,19 @@ export function HomeLoader({ scope }: { scope: RefObject<HTMLElement | null> }) 
   }, [phase]);
 
   if (phase === 'done') return null;
+  if (style === 'profiles') {
+    return (
+      <div className={`home-loader home-loader--profiles ${phase === 'leaving' ? 'is-leaving' : ''}`} aria-busy={phase === 'waiting'} data-testid="home-loader">
+        <div className="profiles">
+          <div className="profiles__planet" aria-hidden="true" />
+          <div className="profiles__logo">
+            <LumioLogo size="3rem" />
+          </div>
+          <Spinner kind="ring" size="5rem" label={t('common.loading')} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`home-loader ${phase === 'leaving' ? 'is-leaving' : ''}`} aria-busy={phase === 'waiting'} data-testid="home-loader">
       <Spinner label={t('common.loading')} size="5rem" />

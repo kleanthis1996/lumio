@@ -330,15 +330,17 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok(await page.isVisible('text=Available in Advanced mode'));
   });
 
-  it('top bar: the chosen page stays selected and focus moves into it, not back to Home', async () => {
+  it('top bar: the chosen page opens and the remote stays on its menu button; Down goes into the page', async () => {
     await goto('/', 1200);
     await pressUntil('ArrowUp', (id) => id?.startsWith('nav:'));
     await pressUntil('ArrowRight', (id) => id === 'nav:movies');
     await press('Enter');
     await wait(1500);
-    const after = await focusedId();
-    assert.ok(after && !after.startsWith('nav:'), `focus moved into the Movies page (${after})`);
+    assert.equal(await focusedId(), 'nav:movies', 'the remote stays on Movies');
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.topnav__item.is-active')].map((e) => e.dataset.navId)), ['nav:movies']);
+    await press('ArrowDown');
+    const inside = await focusedId();
+    assert.ok(inside && !inside.startsWith('nav:'), `Down moves into the Movies page (${inside})`);
     await pressUntil('ArrowUp', (id) => id?.startsWith('nav:'));
     assert.equal(await focusedId(), 'nav:movies', 'Up returns to the selected tab');
   });

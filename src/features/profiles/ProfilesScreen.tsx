@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { Button } from '../../components/buttons/Button';
 import { Spinner } from '../../components/feedback/Feedback';
 import { Icon } from '../../components/icons';
@@ -46,6 +46,13 @@ export function ProfilesScreen() {
   const [editing, setEditing] = useState(false);
   const [changing, setChanging] = useState<CloudProfile | null>(null);
   const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement | null>(null);
+  // While loading, the screen shows only the logo and the loader, in place: never left scrolled
+  // from the profile list (Home then keeps this same picture until it is ready).
+  const waiting = profiles === null || busy;
+  useLayoutEffect(() => {
+    if (waiting && root.current) root.current.scrollTop = 0;
+  }, [waiting]);
   const [failed, setFailed] = useState(false);
 
   const load = () => {
@@ -202,7 +209,7 @@ export function ProfilesScreen() {
   }
 
   return (
-    <div className="profiles" data-nav-scope="" data-nav-zone="profiles">
+    <div className="profiles" data-nav-scope="" data-nav-zone="profiles" ref={root}>
       <div className="profiles__planet" aria-hidden="true" />
       <div className="profiles__logo">
         <LumioLogo size="3rem" />

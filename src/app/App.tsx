@@ -182,6 +182,9 @@ export function App() {
   // Focus restoration: returning via Back restores the previously focused item.
   useEffect(() => {
     if (!booted) return;
+    // A page opened from the top menu: the remote stays on that menu button.
+    const fromMenu = !wasBack && !!document.activeElement?.closest('[data-nav-zone="nav"]');
+    if (fromMenu) return;
     focusManager.restoreRoute(routerStore.getState().path, { preferSaved: wasBack });
   }, [key, booted]);
 

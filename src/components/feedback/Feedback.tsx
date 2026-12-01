@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '../buttons/Button';
 import { Icon, type IconName } from '../icons';
 import { uiStore } from '../../stores/ui';
@@ -14,10 +14,12 @@ import { BRAND_IMAGES, CENTERLINE_PATH } from '../../brand/geometry';
 export function Spinner({ label, kind = 'draw', size }: { label?: string; kind?: 'draw' | 'ring'; size?: string }) {
   const { t } = useT();
   const style = size ? { width: size, height: size } : undefined;
+  const [ringDelay] = useState(() => `-${Math.round(performance.now() % 1300)}ms`);
   return (
     <span className={`spinner spinner--${kind}`} role="status" aria-label={label ?? t('common.loading')} style={style}>
       {kind === 'ring' ? (
-        <img className="spinner__ring-img" src={BRAND_IMAGES.ring} alt="" aria-hidden="true" draggable={false} />
+        // Every ring turns in step with the clock, so one loader replacing another never jumps.
+        <img className="spinner__ring-img" src={BRAND_IMAGES.ring} alt="" aria-hidden="true" draggable={false} style={{ animationDelay: ringDelay }} />
       ) : (
         <svg viewBox="0 0 106 106" aria-hidden="true">
           <defs>
