@@ -329,6 +329,51 @@ struct FloatingTabBar: View {
     }
 }
 
+/// How far a page has scrolled (0 at the top), measured by a ScrollOffsetReader.
+struct ScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Put first inside a scroll view whose coordinate space is named `space`.
+struct ScrollOffsetReader: View {
+    let space: String
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear.preference(key: ScrollOffsetKey.self, value: -g.frame(in: .named(space)).minY)
+        }
+        .frame(height: 0)
+    }
+}
+
+/// The header pinned at the top of a page: see-through over the film's picture, on a dark
+/// background once the page has scrolled.
+struct PinnedHeader<Content: View>: View {
+    let scrolled: Bool
+    let topInset: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(.top, topInset)
+            .padding(.bottom, 10)
+            .background {
+                ZStack {
+                    LinearGradient(colors: [Theme.midnight.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                    if scrolled {
+                        Theme.midnight.opacity(0.94)
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1)
+                            }
+                            .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: scrolled)
+            }
+    }
+}
+
 /// The header on Home and the title page: logo, search and the profile.
 struct TopBar: View {
     @EnvironmentObject private var model: AppModel

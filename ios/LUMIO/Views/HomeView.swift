@@ -65,11 +65,13 @@ struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var catalogs: CatalogStore
     @State private var path = NavigationPath()
+    @State private var scrolled = false
 
     var body: some View {
         NavigationStack(path: $path) {
             GeometryReader { outer in
             ScrollView {
+                ScrollOffsetReader(space: "home")
                 VStack(alignment: .leading, spacing: 34) {
                     let rows = CatalogStore.rows(for: model.addons)
                     HeroCarousel(row: rows.first, width: outer.size.width, topInset: outer.safeAreaInsets.top)
@@ -108,7 +110,16 @@ struct HomeView: View {
                 }
                 .padding(.bottom, 130)
             }
+            .coordinateSpace(name: "home")
+            .onPreferenceChange(ScrollOffsetKey.self) { offset in
+                let now = offset > 60
+                if now != scrolled { scrolled = now }
+            }
             .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .top) {
+                PinnedHeader(scrolled: scrolled, topInset: outer.safeAreaInsets.top) { TopBar() }
+                    .ignoresSafeArea(edges: .top)
+            }
             .refreshable {
                 catalogs.reload()
                 await model.refreshAddons()
@@ -168,8 +179,6 @@ struct HeroCarousel: View {
                 .frame(width: width)
                 .padding(.top, heroHeight - 30)
             }
-            TopBar()
-                .padding(.top, topInset)
         }
         .frame(width: width)
         .task(id: row?.id) {

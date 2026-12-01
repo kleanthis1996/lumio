@@ -22,16 +22,18 @@ struct TitleView: View {
     @State private var play: PlayRequest?
     @State private var trailer: TrailerRequest?
     @State private var similar: [MetaPreview] = []
+    @State private var scrolled = false
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         GeometryReader { geo in
         ScrollView {
+            ScrollOffsetReader(space: "title")
             ZStack(alignment: .top) {
                 backdrop(width: geo.size.width, height: backdropHeight(geo))
                 VStack(alignment: .leading, spacing: 0) {
-                    TopBar(back: { dismiss() })
-                        .padding(.top, geo.safeAreaInsets.top)
+                    // Room for the pinned header.
+                    Color.clear.frame(height: geo.safeAreaInsets.top + 62)
                     if let detail {
                         content(detail)
                     } else if failed {
@@ -48,7 +50,16 @@ struct TitleView: View {
             }
             .padding(.bottom, 130)
         }
+        .coordinateSpace(name: "title")
+        .onPreferenceChange(ScrollOffsetKey.self) { offset in
+            let now = offset > 60
+            if now != scrolled { scrolled = now }
+        }
         .ignoresSafeArea(edges: .top)
+        .overlay(alignment: .top) {
+            PinnedHeader(scrolled: scrolled, topInset: geo.safeAreaInsets.top) { TopBar(back: { dismiss() }) }
+                .ignoresSafeArea(edges: .top)
+        }
         }
         .background(ScreenBackground())
         .toolbar(.hidden, for: .navigationBar)
