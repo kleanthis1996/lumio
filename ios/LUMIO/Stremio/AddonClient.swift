@@ -46,8 +46,10 @@ enum AddonClient {
         return URL(string: path + ".json")
     }
 
-    static func catalog(_ addon: Addon, _ c: Addon.Catalog) async throws -> [MetaPreview] {
-        let extra = c.requiredGenre.map { [("genre", $0)] } ?? []
+    static func catalog(_ addon: Addon, _ c: Addon.Catalog, genre: String? = nil, search: String? = nil) async throws -> [MetaPreview] {
+        var extra: [(String, String)] = []
+        if let search { extra.append(("search", search)) }
+        if let g = genre ?? c.requiredGenre { extra.append(("genre", g)) }
         guard let url = AddonClient.link(addon, "catalog", c.type, c.id, extra: extra) else { throw AddonError.badReply }
         let body = try await getJSON(url)
         var seen = Set<String>()

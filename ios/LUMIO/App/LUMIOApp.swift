@@ -30,13 +30,34 @@ struct RootView: View {
         case .choosingProfile:
             ProfilesView()
         case .ready:
-            TabView {
-                HomeView()
-                    .tabItem { Label(tr("home.tab"), systemImage: "house.fill") }
-                SettingsView()
-                    .tabItem { Label(tr("settings.tab"), systemImage: "gearshape.fill") }
-            }
-            .onAppear { if model.profile != nil { model.startSync() } }
+            MainTabs()
+                .onAppear { if model.profile != nil { model.startSync() } }
         }
+    }
+}
+
+/// The five tabs with LUMIO's floating tab bar.
+struct MainTabs: View {
+    @StateObject private var router = Router()
+    @StateObject private var catalogs = CatalogStore()
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Group {
+                switch router.tab {
+                case .home: HomeView()
+                case .discover: DiscoverView()
+                case .search: SearchView()
+                case .myList: MyListView()
+                case .profile: SettingsView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            FloatingTabBar(selection: $router.tab)
+                .padding(.bottom, 6)
+        }
+        .environmentObject(router)
+        .environmentObject(catalogs)
+        .ignoresSafeArea(.keyboard)
     }
 }

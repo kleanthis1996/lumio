@@ -8,9 +8,11 @@ final class CatalogStore: ObservableObject {
         let catalog: Addon.Catalog
         var id: String { "\(addon.id)/\(catalog.type)/\(catalog.id)" }
 
+        /// "Popular Movies" / "Ταινίες · Popular".
         var title: String {
             let kind = tr("type.\(catalog.type)")
-            return kind.hasPrefix("type.") ? catalog.name : "\(catalog.name) · \(kind)"
+            if kind.hasPrefix("type.") { return catalog.name }
+            return L10n.lang == .el ? "\(kind) · \(catalog.name)" : "\(catalog.name) \(kind)"
         }
     }
 
@@ -33,9 +35,18 @@ final class CatalogStore: ObservableObject {
         return Array(sorted.map(\.element).prefix(14))
     }
 
+    func items(_ row: Row) -> [MetaPreview] {
+        if case .loaded(let metas)? = states[row.id] { return metas }
+        return []
+    }
+
     func load(_ row: Row, force: Bool = false) async {
-        if !force, let state = states[row.id], case .loaded = state { return }
-        if !force, let state = states[row.id], case .loading = state { return }
+        if !force, let state = states[row.id] {
+            switch state {
+            case .loaded, .loading: return
+            case .failed: break
+            }
+        }
         states[row.id] = .loading
         do {
             let metas = try await AddonClient.catalog(row.addon, row.catalog)
@@ -52,115 +63,227 @@ final class CatalogStore: ObservableObject {
 
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
-    @StateObject private var store = CatalogStore()
+    @EnvironmentObject private var catalogs: CatalogStore
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 32) {
-                    if !model.library.continueWatching.isEmpty {
-                        section(tr("home.continue")) {
-                            ForEach(model.library.continueWatching) { entry in
-                                NavigationLink(value: entry.preview) {
-                                    ContinueCard(entry: entry, progress: model.progress(for: entry.videoId))
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        model.removeFromContinue(entry.metaId)
-                                    } label: {
-                                        Label(tr("home.removeContinue"), systemImage: "xmark")
+                VStack(alignment: .leading, spacing: 34) {
+                    let rows = CatalogStore.rows(for: model.addons)
+                    HeroCarousel(row: rows.first)
+                    if model.settings.showContinue && !model.library.continueWatching.isEmpty {
+                        VStack(alignment: .leading, spacing: 14) {
+                            SectionTitle(title: tr("home.continue"))
+                                .padding(.horizontal, 28)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(alignment: .top, spacing: 18) {
+                                    ForEach(model.library.continueWatching) { entry in
+                                        NavigationLink(value: entry.preview) {
+                                            ContinueCard(entry: entry, progress: model.progress(for: entry.videoId))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .contextMenu {
+                                            Button(role: .destructive) {
+                                                model.removeFromContinue(entry.metaId)
+                                            } label: {
+                                                Label(tr("home.removeContinue"), systemImage: "xmark")
+                                            }
+                                        }
                                     }
                                 }
+                                .padding(.horizontal, 28)
                             }
                         }
                     }
-                    if !model.library.list.isEmpty {
-                        section(tr("home.myList")) {
-                            ForEach(model.library.list) { item in
-                                NavigationLink(value: item.preview) { PosterCard(meta: item.preview) }
-                                    .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    let rows = CatalogStore.rows(for: model.addons)
-                    if rows.isEmpty && model.library.list.isEmpty && model.library.continueWatching.isEmpty {
-                        Text(tr("home.empty"))
-                            .font(.title3)
-                            .foregroundStyle(Theme.muted)
-                            .padding(32)
+                    if rows.isEmpty && model.library.continueWatching.isEmpty {
+                        Text(tr("home.empty")).font(.title3).foregroundStyle(Theme.muted).padding(28)
                     }
                     ForEach(rows) { row in
-                        CatalogRowView(row: row, store: store)
+                        CatalogRowView(row: row)
                     }
                 }
-                .padding(.vertical, 24)
+                .padding(.bottom, 130)
             }
-            .background(Theme.midnight.ignoresSafeArea())
-            .navigationTitle(model.profile?.name ?? "LUMIO")
-            .toolbarBackground(Theme.midnight, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .refreshable {
+                catalogs.reload()
+                await model.syncNow()
+            }
+            .background(ScreenBackground())
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MetaPreview.self) { meta in
                 TitleView(meta: meta)
             }
-            .refreshable {
-                store.reload()
-                await model.syncNow()
-            }
-        }
-    }
-
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(Theme.text)
-                .padding(.horizontal, 24)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) { content() }
-                    .padding(.horizontal, 24)
+            .navigationDestination(for: CatalogStore.Row.self) { row in
+                CatalogGridView(row: row)
             }
         }
     }
 }
 
-struct CatalogRowView: View {
-    let row: CatalogStore.Row
-    @ObservedObject var store: CatalogStore
+/// The large banner at the top of Home: a few titles from the first row, with their own logo
+/// artwork, changing every 8 seconds.
+struct HeroCarousel: View {
+    let row: CatalogStore.Row?
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var catalogs: CatalogStore
+    @State private var index = 0
+    @State private var details: [String: MetaDetail] = [:]
+    @State private var play: PlayRequest?
+    @State private var open: MetaPreview?
+
+    private var items: [MetaPreview] {
+        guard let row else { return [] }
+        return Array(catalogs.items(row).filter { $0.background != nil || $0.poster != nil }.prefix(5))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(row.title)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(Theme.text)
-                .padding(.horizontal, 24)
-            switch store.states[row.id] {
+        ZStack(alignment: .top) {
+            if items.isEmpty {
+                Color.clear.frame(height: 160)
+            } else {
+                TabView(selection: $index) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                        slide(details[item.id]?.preview ?? item, detail: details[item.id])
+                            .tag(i)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: 560)
+                HStack(spacing: 8) {
+                    ForEach(0..<items.count, id: \.self) { i in
+                        Circle().fill(i == index ? Theme.text : Theme.text.opacity(0.35)).frame(width: 8, height: 8)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 528)
+            }
+            TopBar()
+        }
+        .task(id: row?.id) {
+            if let row { await catalogs.load(row) }
+        }
+        .task(id: items.map(\.id).joined()) {
+            // Details (logo, description, genres) for the banner titles, then the slide timer.
+            for item in items where details[item.id] == nil {
+                if let d = try? await AddonClient.meta(addons: model.addons, type: item.type, id: item.id, preferred: item.sourceAddonId) {
+                    details[item.id] = d
+                }
+            }
+        }
+        .task(id: items.count) {
+            while !Task.isCancelled && items.count > 1 {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.6)) { index = (index + 1) % max(1, items.count) }
+            }
+        }
+        .fullScreenCover(item: $play) { request in
+            PlayerScreen(controller: PlaybackController(meta: request.meta, video: request.video, startPosition: request.start, model: model))
+        }
+        .navigationDestination(item: $open) { meta in
+            TitleView(meta: meta)
+        }
+    }
+
+    private func slide(_ meta: MetaPreview, detail: MetaDetail?) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            RemoteImage(url: meta.background ?? meta.poster)
+                .frame(maxWidth: .infinity, maxHeight: 560)
+                .clipped()
+                .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.85), Theme.midnight.opacity(0.1), .clear], startPoint: .leading, endPoint: .trailing))
+                .overlay(LinearGradient(colors: [.clear, .clear, Theme.midnight], startPoint: .top, endPoint: .bottom))
+            VStack(alignment: .leading, spacing: 14) {
+                Text(isNew(meta) ? tr("home.newRelease") : tr("home.featured"))
+                    .font(.footnote.weight(.semibold))
+                    .tracking(4)
+                    .foregroundStyle(Theme.accent)
+                TitleLogo(meta: meta, maxWidth: 420, maxHeight: 140)
+                if !meta.genres.isEmpty {
+                    Text(meta.genres.prefix(3).joined(separator: "  ·  "))
+                        .font(.body)
+                        .foregroundStyle(Theme.text.opacity(0.85))
+                }
+                if let text = detail?.description ?? meta.summary {
+                    Text(text)
+                        .font(.body)
+                        .foregroundStyle(Theme.text.opacity(0.9))
+                        .lineLimit(2)
+                        .frame(maxWidth: 440, alignment: .leading)
+                }
+                HStack(spacing: 14) {
+                    Button {
+                        // A film plays straight away; a series opens its page to choose the episode.
+                        if let detail, detail.type == "movie" {
+                            let p = model.progress(for: detail.videos.first?.id ?? detail.id)
+                            let resume = (p?.position ?? 0) > 30 && !model.isWatched(detail.videos.first?.id ?? detail.id)
+                            play = PlayRequest(meta: detail, video: detail.videos.first, start: resume ? p?.position ?? 0 : 0)
+                        } else {
+                            open = meta
+                        }
+                    } label: {
+                        Label(tr("title.play"), systemImage: "play.fill")
+                    }
+                    .buttonStyle(PlayPillStyle())
+                    Button {
+                        model.toggleList(meta)
+                    } label: {
+                        Label(tr("title.addList"), systemImage: model.isSaved(meta.id) ? "checkmark" : "plus")
+                    }
+                    .buttonStyle(OutlinePillStyle())
+                }
+                .padding(.top, 6)
+            }
+            .padding(.horizontal, 32)
+            .padding(.bottom, 64)
+        }
+    }
+
+    private func isNew(_ meta: MetaPreview) -> Bool {
+        guard let y = meta.year else { return false }
+        return y >= Calendar.current.component(.year, from: Date()) - 1
+    }
+}
+
+struct CatalogRowView: View {
+    let row: CatalogStore.Row
+    @EnvironmentObject private var catalogs: CatalogStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            NavigationLink(value: row) {
+                SectionTitle(title: row.title, showsChevron: true)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 28)
+            switch catalogs.states[row.id] {
             case .loaded(let metas):
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 16) {
+                    LazyHStack(alignment: .top, spacing: 18) {
                         ForEach(metas) { meta in
-                            NavigationLink(value: meta) { PosterCard(meta: meta) }
+                            NavigationLink(value: meta) { PosterTile(meta: meta) }
                                 .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 4)
                 }
             case .failed:
                 HStack {
                     Text(tr("home.rowFailed")).foregroundStyle(Theme.muted)
-                    Button(tr("common.tryAgain")) { Task { await store.load(row, force: true) } }
-                        .buttonStyle(SecondaryButtonStyle())
+                    Button(tr("common.tryAgain")) { Task { await catalogs.load(row, force: true) } }
+                        .buttonStyle(OutlinePillStyle())
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 28)
             default:
-                HStack(spacing: 16) {
+                HStack(spacing: 18) {
                     ForEach(0..<6, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 12).fill(Theme.navy).frame(width: 150, height: 225)
+                        RoundedRectangle(cornerRadius: 14).fill(Theme.navy.opacity(0.7)).frame(width: 170, height: 255)
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 28)
             }
         }
-        .task(id: row.id) { await store.load(row) }
+        .task(id: row.id) { await catalogs.load(row) }
     }
 }

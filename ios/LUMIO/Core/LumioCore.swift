@@ -54,7 +54,7 @@ final class LumioCore {
     }
 
     /// The sources to try for this video, best first, only ones Apple's player can open.
-    func planSources(replies: [AddonClient.StreamReply], meta: MetaDetail, video: Video?, preferredAudio: String, failures: [String: (count: Int, lastAt: Double)] = [:]) -> Plan {
+    func planSources(replies: [AddonClient.StreamReply], meta: MetaDetail, video: Video?, preferredAudio: String, failures: [String: (count: Int, lastAt: Double)] = [:], maxResolution: Int = 2160) -> Plan {
         var results: [JSONObject] = []
         for r in replies {
             guard let raw = r.raw else { continue }
@@ -66,7 +66,7 @@ final class LumioCore {
         if let l = meta.language { metaInfo["language"] = l }
         var failed: JSONObject = [:]
         for (id, f) in failures { failed[id] = ["count": f.count, "lastAt": f.lastAt] }
-        var input: JSONObject = ["results": results, "meta": metaInfo, "preferredAudio": preferredAudio, "failures": failed, "now": nowMs()]
+        var input: JSONObject = ["results": results, "meta": metaInfo, "preferredAudio": preferredAudio, "failures": failed, "now": nowMs(), "maxResolution": maxResolution]
         if let video, let s = video.season, let e = video.episode { input["video"] = ["season": s, "episode": e] }
         guard let text = JSON.text(input),
               let out = core?.invokeMethod("planSources", withArguments: [text])?.toString(),

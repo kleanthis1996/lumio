@@ -1,0 +1,242 @@
+import SwiftUI
+
+/// A grid of posters, sized for iPad and iPhone.
+struct PosterGrid: View {
+    let metas: [MetaPreview]
+
+    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 18)]
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 22) {
+            ForEach(metas) { meta in
+                NavigationLink(value: meta) {
+                    PosterTile(meta: meta, width: 160)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// A screen's big title with LUMIO above it, as in Settings.
+struct ScreenHeader: View {
+    let title: String
+    var subtitle: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LumioLogo(height: 34)
+            Text(title).font(.system(size: 40, weight: .bold)).foregroundStyle(Theme.text).padding(.top, 10)
+            if let subtitle { Text(subtitle).font(.title3).foregroundStyle(Theme.muted) }
+        }
+        .padding(.top, 8)
+    }
+}
+
+/// "See all" of one Home row.
+struct CatalogGridView: View {
+    let row: CatalogStore.Row
+    @EnvironmentObject private var catalogs: CatalogStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(spacing: 14) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left").font(.title2.weight(.semibold)).foregroundStyle(Theme.text).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(tr("common.back"))
+                    Text(row.title).font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.text)
+                }
+                PosterGrid(metas: catalogs.items(row))
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 130)
+        }
+        .background(ScreenBackground())
+        .toolbar(.hidden, for: .navigationBar)
+        .task { await catalogs.load(row) }
+    }
+}
+
+/// Discover: films or series by genre, from the addons' catalogs that can filter by genre.
+struct DiscoverView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var type = "movie"
+    @State private var genre: String?
+    @State private var results: [MetaPreview] = []
+    @State private var loading = false
+    @State private var failed = false
+
+    /// The first catalog of this kind that can filter by genre (Cinemeta's "Popular", for example).
+    private var source: (Addon, Addon.Catalog)? {
+        for addon in model.addons {
+            if let c = addon.catalogs.first(where: { $0.type == type && !($0.genres ?? []).isEmpty }) { return (addon, c) }
+        }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ScreenHeader(title: tr("tab.discover"))
+                    Picker("", selection: $type) {
+                        Text(tr("type.movie")).tag("movie")
+                        Text(tr("type.series")).tag("series")
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 420)
+                    if let src = source {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                chip(tr("discover.all"), selected: genre == nil) { genre = nil }
+                                ForEach(src.1.genres ?? [], id: \.self) { g in
+                                    chip(g, selected: genre == g) { genre = g }
+                                }
+                            }
+                        }
+                    }
+                    if loading {
+                        ProgressView().tint(Theme.text).frame(maxWidth: .infinity).padding(40)
+                    } else if failed {
+                        ErrorBox(message: tr("home.rowFailed")) { Task { await load() } }
+                    } else {
+                        PosterGrid(metas: results)
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 130)
+            }
+            .background(ScreenBackground())
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: MetaPreview.self) { TitleView(meta: $0) }
+            .task(id: "\(type)|\(genre ?? "")") { await load() }
+            .onChange(of: type) { _, _ in genre = nil }
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(selected ? Theme.onAccent : Theme.text)
+                .padding(.horizontal, 18)
+                .frame(minHeight: 44)
+                .background(selected ? AnyShapeStyle(Theme.ice) : AnyShapeStyle(Theme.navy.opacity(0.7)), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
+        }
+    }
+
+    private func load() async {
+        guard let src = source else { results = []; return }
+        let (addon, catalog) = src
+        loading = true
+        failed = false
+        do {
+            results = try await AddonClient.catalog(addon, catalog, genre: genre)
+        } catch {
+            failed = true
+        }
+        loading = false
+    }
+}
+
+/// Search across every addon catalog that answers searches (films and series).
+struct SearchView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var query = ""
+    @State private var results: [MetaPreview] = []
+    @State private var searching = false
+    @State private var searched = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ScreenHeader(title: tr("tab.search"))
+                    HStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(Theme.muted)
+                        TextField("", text: $query, prompt: Text(tr("search.prompt")).foregroundColor(Theme.muted))
+                            .font(.title3)
+                            .foregroundStyle(Theme.text)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.search)
+                            .focused($focused)
+                            .onSubmit { Task { await search() } }
+                        if !query.isEmpty {
+                            Button { query = ""; results = []; searched = false } label: {
+                                Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(Theme.muted)
+                            }
+                            .accessibilityLabel(tr("common.clear"))
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 58)
+                    .background(Theme.navy.opacity(0.7), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
+                    .frame(maxWidth: 700)
+
+                    if searching {
+                        ProgressView().tint(Theme.text).frame(maxWidth: .infinity).padding(40)
+                    } else if searched && results.isEmpty {
+                        Text(tr("search.none", ["query": query])).font(.title3).foregroundStyle(Theme.muted)
+                    } else {
+                        PosterGrid(metas: results)
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 130)
+            }
+            .background(ScreenBackground())
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: MetaPreview.self) { TitleView(meta: $0) }
+            .onAppear { if query.isEmpty { focused = true } }
+        }
+    }
+
+    private func search() async {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= 2 else { return }
+        searching = true
+        let targets = model.addons.flatMap { addon in addon.catalogs.filter { $0.searchable == true }.map { (addon, $0) } }
+        var all: [MetaPreview] = []
+        var seen = Set<String>()
+        for (addon, catalog) in targets.prefix(6) {
+            if let list = try? await AddonClient.catalog(addon, catalog, search: text) {
+                for m in list where seen.insert(m.id).inserted { all.append(m) }
+            }
+        }
+        results = all
+        searched = true
+        searching = false
+    }
+}
+
+/// My List as a grid.
+struct MyListView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ScreenHeader(title: tr("tab.myList"))
+                    if model.library.list.isEmpty {
+                        Text(tr("myList.empty")).font(.title3).foregroundStyle(Theme.muted)
+                    } else {
+                        PosterGrid(metas: model.library.list.map(\.preview))
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 130)
+            }
+            .background(ScreenBackground())
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: MetaPreview.self) { TitleView(meta: $0) }
+        }
+    }
+}

@@ -14,6 +14,9 @@ enum Theme {
     static let border = Color(red: 42 / 255, green: 42 / 255, blue: 88 / 255)
     static let danger = Color(red: 255 / 255, green: 123 / 255, blue: 138 / 255)
     static let onAccent = Color(red: 11 / 255, green: 8 / 255, blue: 32 / 255)
+    static let electric = Color(red: 76 / 255, green: 91 / 255, blue: 255 / 255)
+    static let ice = Color(red: 220 / 255, green: 207 / 255, blue: 255 / 255)
+    static let star = Color(red: 255 / 255, green: 204 / 255, blue: 77 / 255)
 
     static let avatarGradients: [[Color]] = [
         [violet, Color(red: 76 / 255, green: 91 / 255, blue: 1)],

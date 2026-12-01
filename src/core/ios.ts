@@ -38,6 +38,8 @@ export interface PlanInput {
   preferredAudio?: string | null;
   failures?: Record<string, FailureRecord>;
   now?: number;
+  /** Highest picture height to choose (Settings → Stream quality); 2160 when not set. */
+  maxResolution?: number;
 }
 
 export interface PlannedSource {
@@ -82,7 +84,7 @@ export function planSources(inputJson: string): string {
   const ranked = rankCandidates(
     normalizeCandidates(results),
     IOS_AVPLAYER_CAPS,
-    { maxResolution: 2160, preferHdr: true, hideNotWebReady: false, preferredAudio: preferred, originalFirst: preferred !== 'el', expected },
+    { maxResolution: [2160, 1080, 720].includes(input.maxResolution as number) ? (input.maxResolution as number) : 2160, preferHdr: true, hideNotWebReady: false, preferredAudio: preferred, originalFirst: preferred !== 'el', expected },
     isRecord(input.failures) ? (input.failures as Record<string, FailureRecord>) : {},
     undefined,
     typeof input.now === 'number' ? input.now : Date.now(),

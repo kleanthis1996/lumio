@@ -18,6 +18,13 @@ LUMIO cloud as the TVs and runs the TVs' own source-selection rules (`src/core`,
 - My List, Continue Watching, progress and the audio choice sync with the TVs per profile.
 - Greek and English.
 
+## Look
+
+Night-sky background, the original LUMIO logo (symbol and wordmark from `public/brand`, also the
+app icon), a floating tab bar (Home, Discover, Search, My List, Profile), a banner on Home with
+each film's own title logo, and glass panels in Settings. All pictures are the titles' real
+artwork from the addons; cast members are shown by name (the addons give no photos).
+
 ## Not in this version (not hidden, not faked)
 
 - MKV files: Apple's player can't open them. They need the MKV engine (next step, after the

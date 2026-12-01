@@ -16,10 +16,11 @@ struct ProfilesView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 32) {
+                LumioLogo(height: 40)
+                    .padding(.top, 32)
                 Text(profiles.isEmpty && !loading && !loadFailed ? tr("profiles.firstTitle") : tr("profiles.title"))
                     .font(.largeTitle.weight(.bold))
                     .foregroundStyle(Theme.text)
-                    .padding(.top, 48)
 
                 if loading {
                     ProgressView().scaleEffect(1.5).tint(Theme.text).padding(48)
@@ -74,7 +75,7 @@ struct ProfilesView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.midnight.ignoresSafeArea())
+        .background(ScreenBackground())
         .task { await load() }
     }
 

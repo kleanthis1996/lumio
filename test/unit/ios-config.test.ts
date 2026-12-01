@@ -23,8 +23,8 @@ describe('iOS app configuration', () => {
     assert.deepEqual([...en].filter((k) => !el.has(k)), []);
     assert.deepEqual([...el].filter((k) => !en.has(k)), []);
     const used = new Set<string>();
-    for (const f of ['Views/HomeView.swift', 'Views/TitleView.swift', 'Views/SettingsView.swift', 'Views/SignInView.swift', 'Views/ProfilesView.swift', 'Views/Components.swift', 'Playback/PlaybackController.swift', 'Playback/Subtitles.swift', 'App/AppModel.swift', 'App/LUMIOApp.swift', 'Stremio/Models.swift']) {
-      for (const m of readFileSync(`ios/LUMIO/${f}`, 'utf8').matchAll(/(?:tr\(|")((?:common|signin|profiles|home|settings|title|player|type)\.[\w]+)"/g)) if (!m[1].endsWith('.json')) used.add(m[1]);
+    for (const f of ['Views/HomeView.swift', 'Views/TitleView.swift', 'Views/SettingsView.swift', 'Views/SignInView.swift', 'Views/ProfilesView.swift', 'Views/Components.swift', 'Playback/PlaybackController.swift', 'Playback/Subtitles.swift', 'Views/Brand.swift', 'Views/BrowseViews.swift', 'Views/TrailerScreen.swift', 'App/AppModel.swift', 'App/LUMIOApp.swift', 'Stremio/Models.swift']) {
+      for (const m of readFileSync(`ios/LUMIO/${f}`, 'utf8').matchAll(/(?:tr\(|")((?:common|signin|profiles|home|settings|title|player|type|tab|discover|search|myList)\.[\w]+)"/g)) if (!m[1].endsWith('.json')) used.add(m[1]);
     }
     assert.deepEqual([...used].filter((k) => !en.has(k)), []);
   });

@@ -30,6 +30,32 @@ final class AppModel: ObservableObject {
         var prefsAt: Double = 0
         /// The synced preferences as last seen, so the TVs' own settings are kept when this device writes.
         var prefsData: String?
+        /// Show the Continue Watching row on Home.
+        var showContinue: Bool = true
+        /// Highest picture quality to choose (2160 = automatic, best the device plays).
+        var maxResolution: Int = 2160
+
+        init(language: Lang? = nil, audioLanguage: String = "en", subtitleLanguage: String = "auto") {
+            self.language = language
+            self.audioLanguage = audioLanguage
+            self.subtitleLanguage = subtitleLanguage
+        }
+
+        /// Settings saved by an earlier version lack the newer fields: those take their defaults
+        /// instead of the whole file being discarded.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            language = try c.decodeIfPresent(Lang.self, forKey: .language)
+            audioLanguage = try c.decodeIfPresent(String.self, forKey: .audioLanguage) ?? "en"
+            subtitleLanguage = try c.decodeIfPresent(String.self, forKey: .subtitleLanguage) ?? "auto"
+            profile = try c.decodeIfPresent(CloudProfile.self, forKey: .profile)
+            deviceId = try c.decodeIfPresent(String.self, forKey: .deviceId)
+            lastSync = try c.decodeIfPresent([String: Double].self, forKey: .lastSync) ?? [:]
+            prefsAt = try c.decodeIfPresent(Double.self, forKey: .prefsAt) ?? 0
+            prefsData = try c.decodeIfPresent(String.self, forKey: .prefsData)
+            showContinue = try c.decodeIfPresent(Bool.self, forKey: .showContinue) ?? true
+            maxResolution = try c.decodeIfPresent(Int.self, forKey: .maxResolution) ?? 2160
+        }
     }
 
     @Published private(set) var phase: Phase = .signedOut
@@ -221,6 +247,24 @@ final class AppModel: ObservableObject {
         settings.prefsAt = nowMs()
         saveSettings()
         libraryChanged()
+    }
+
+    func setShowContinue(_ on: Bool) {
+        settings.showContinue = on
+        saveSettings()
+    }
+
+    func setMaxResolution(_ value: Int) {
+        guard [2160, 1080, 720].contains(value) else { return }
+        settings.maxResolution = value
+        saveSettings()
+    }
+
+    /// Every profile of the account (for the Profiles row in Settings).
+    @Published private(set) var profiles: [CloudProfile] = []
+
+    func refreshProfiles() async {
+        if let list = try? await loadProfiles() { profiles = list }
     }
 
     func setSubtitleLanguage(_ code: String) {

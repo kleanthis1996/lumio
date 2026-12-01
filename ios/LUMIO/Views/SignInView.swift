@@ -13,9 +13,7 @@ struct SignInView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("LUMIO")
-                    .font(.system(size: 44, weight: .heavy))
-                    .foregroundStyle(LinearGradient(colors: [Theme.accent, Theme.warm], startPoint: .leading, endPoint: .trailing))
+                LumioLogo(height: 48)
                 Text(tr("signin.title"))
                     .font(.largeTitle.weight(.bold))
                     .foregroundStyle(Theme.text)
@@ -73,7 +71,7 @@ struct SignInView: View {
             .padding(32)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.midnight.ignoresSafeArea())
+        .background(ScreenBackground())
     }
 
     private func submit() {

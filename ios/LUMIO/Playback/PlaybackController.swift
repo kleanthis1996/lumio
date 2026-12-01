@@ -52,7 +52,7 @@ final class PlaybackController: ObservableObject {
             status = .failed(replies.isEmpty ? tr("player.noSources") : tr("player.addonsFailed"))
             return
         }
-        let plan = LumioCore.shared.planSources(replies: replies, meta: meta, video: video, preferredAudio: model.settings.audioLanguage, failures: model.failedSources)
+        let plan = LumioCore.shared.planSources(replies: replies, meta: meta, video: video, preferredAudio: model.settings.audioLanguage, failures: model.failedSources, maxResolution: model.settings.maxResolution)
         sources = plan.sources
         guard !sources.isEmpty else {
             let mkv = (plan.skipped["unsupported-container"] ?? 0) > 0

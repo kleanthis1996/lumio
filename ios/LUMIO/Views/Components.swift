@@ -46,43 +46,63 @@ struct PosterCard: View {
     }
 }
 
-/// Continue Watching: a wide picture with how far the viewer got.
+/// Continue Watching: a wide picture with how far the viewer got and a play mark.
 struct ContinueCard: View {
     let entry: ContinueEntry
     let progress: VideoProgress?
-    var width: CGFloat = 280
+    var width: CGFloat = 400
+
+    /// The first picture that can be shown: the episode still, the backdrop, then the poster.
+    private var picture: URL? {
+        [entry.thumbnail, entry.background, entry.poster].lazy.compactMap { SafeURL.https($0) }.first
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .bottom) {
-                RemoteImage(url: SafeURL.https(entry.thumbnail ?? entry.background ?? entry.poster))
-                    .frame(width: width, height: width * 9 / 16)
+                RemoteImage(url: picture)
+                    .frame(width: width, height: width * 9 / 16 * 0.8)
                     .clipped()
-                if let p = progress, p.duration > 0, p.position > 0 {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Rectangle().fill(Color.black.opacity(0.5))
-                            Rectangle().fill(Theme.accent).frame(width: geo.size.width * min(1, p.position / p.duration))
+                LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                HStack(alignment: .bottom) {
+                    if let p = progress, p.duration > 0, p.position > 0 {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.35))
+                                Capsule().fill(LinearGradient(colors: [Theme.ice, Theme.accent], startPoint: .leading, endPoint: .trailing))
+                                    .frame(width: geo.size.width * min(1, p.position / p.duration))
+                            }
                         }
+                        .frame(height: 5)
+                    } else {
+                        Spacer()
                     }
-                    .frame(height: 6)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(Color.black.opacity(0.45), in: Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
+                        .padding(.leading, 40)
                 }
+                .padding(14)
             }
-            .frame(width: width, height: width * 9 / 16)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            .frame(width: width, height: width * 9 / 16 * 0.8)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.14), lineWidth: 1))
             Text(entry.name)
-                .font(.subheadline.weight(.semibold))
+                .font(.headline)
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
+                .padding(.top, 4)
             if let s = entry.season, let e = entry.episode {
                 Text("\(tr("title.season", ["n": String(s)])) · \(tr("title.episode", ["n": String(e)]))")
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             } else if let p = progress, p.duration > p.position, p.position > 0 {
                 Text(tr("title.minLeft", ["min": String(Int((p.duration - p.position) / 60))]))
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(Theme.muted)
             }
         }
