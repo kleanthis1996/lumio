@@ -110,7 +110,15 @@ struct DiscoverView: View {
                     } else if failed {
                         ErrorBox(message: tr("home.rowFailed")) { Task { await load() } }
                     } else {
-                        PosterGrid(metas: results)
+                        ForEach(sections, id: \.title) { section in
+                            VStack(alignment: .leading, spacing: 14) {
+                                Text(section.title)
+                                    .font(.title2.weight(.bold))
+                                    .foregroundStyle(Theme.text)
+                                PosterGrid(metas: section.metas)
+                            }
+                            .padding(.top, 6)
+                        }
                     }
                 }
                 .padding(.horizontal, 28)
@@ -178,6 +186,11 @@ struct DiscoverView: View {
 }
 
 /// Search across every addon catalog that answers searches (films and series).
+struct SearchSection {
+    let title: String
+    let metas: [MetaPreview]
+}
+
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
     @State private var query = ""
@@ -231,6 +244,15 @@ struct SearchView: View {
             .navigationDestination(for: MetaPreview.self) { TitleView(meta: $0) }
             .onAppear { if query.isEmpty { focused = true } }
         }
+    }
+
+    /// Films first, then series, then anything else an addon returns, each under its own heading.
+    private var sections: [SearchSection] {
+        let movies = results.filter { $0.type == "movie" }
+        let series = results.filter { $0.type == "series" }
+        let other = results.filter { $0.type != "movie" && $0.type != "series" }
+        return [SearchSection(title: tr("type.movie"), metas: movies), SearchSection(title: tr("type.series"), metas: series),
+                SearchSection(title: tr("search.other"), metas: other)].filter { !$0.metas.isEmpty }
     }
 
     private func search() async {
