@@ -124,7 +124,7 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
 
   it('Standard mode shows the simple navigation with text labels only', async () => {
     const labels = await page.locator('.topnav__item').allTextContents();
-    assert.deepEqual(labels, ['Home', 'Movies', 'Series', 'Discover', 'LUMIO AI', 'My List', 'Search', 'Settings']);
+    assert.deepEqual(labels, ['Home', 'Movies', 'Series', 'Discover', 'My List', 'Search', 'Settings']);
     await press('ArrowUp');
     assert.equal(await focusedId(), 'nav:home', 'Up from the hero reaches the navigation on the current page');
     await press('ArrowRight', 2);
@@ -433,45 +433,6 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok((await focusedId()).startsWith('search:movie:'));
     await press('ArrowDown', 2);
     assert.ok((await focusedId()).startsWith('search:series:'));
-  });
-
-  it('LUMIO AI: one-press prompts produce explained suggestions', async () => {
-    await goto('/ai');
-    await page.click('[data-nav-id="ai:ai.prompt.funny"]');
-    await page.waitForSelector('.ai-result .card', { timeout: 6000 });
-    assert.ok(await page.isVisible('.ai-result__why .tag:text("Comedy")'));
-  });
-
-  it('LUMIO AI: speaking lights the screen edge, then shows real titles for what was heard', async () => {
-    await page.evaluate(() => {
-      class FakeRecognition {
-        start() {
-          window.__recognition = this;
-          setTimeout(() => this.onstart?.(), 30);
-        }
-        abort() {
-          this.onend?.();
-        }
-      }
-      window.SpeechRecognition = FakeRecognition;
-    });
-    await goto('/', 600);
-    await goto('/ai');
-    await waitForFocus((id) => id === 'ai:speak');
-    await press('Enter');
-    await page.waitForSelector('.ai-state--listening', { timeout: 3000 });
-    assert.ok(await page.isVisible('text=I’m listening…'));
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.ai-edge')).opacity !== '0'), true, 'edge illumination is on');
-    await page.evaluate(() => {
-      const r = window.__recognition;
-      r.lang === 'en-US' || (window.__wrongLang = r.lang);
-      r.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'something funny' }], { isFinal: true })] });
-      r.onend();
-    });
-    await page.waitForSelector('.ai-state--responding .ai-result .card', { timeout: 6000 });
-    assert.equal(await page.evaluate(() => window.__wrongLang ?? null), null, 'English recognition for the English app');
-    assert.ok(await page.isVisible('.ai-result__why .tag:text("Comedy")'));
-    await page.evaluate(() => delete window.SpeechRecognition);
   });
 
   it('switches language to Greek everywhere and keeps it after a restart', async () => {

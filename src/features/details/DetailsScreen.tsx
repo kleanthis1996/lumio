@@ -236,6 +236,8 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const [showSources, setShowSources] = useState(false);
   const [trailer, setTrailer] = useState<string | null>(null);
   const [tab, setTab] = useState<DetailsTab | null>(null);
+  // Tabs already opened stay built (just hidden), so moving between them is instant.
+  const [opened, setOpened] = useState<DetailsTab[]>([]);
   // A title with a trailer: connect to YouTube now, so pressing "Trailer" starts it sooner.
   const hasTrailer = (meta.data?.trailerYtIds.length ?? 0) > 0;
   useEffect(() => {
@@ -249,6 +251,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   useEffect(() => {
     setShowSources(false);
     setTab(null);
+    setOpened([]);
   }, [id]);
 
   if (addons.length === 0) {
@@ -282,6 +285,12 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const resumeProgress = target.resumeAt ? progress[target.videoId] : undefined;
   const tabs: DetailsTab[] = isSeries ? ['episodes', 'about', 'cast', 'similar'] : ['similar', 'about', 'cast'];
   const current = tab ?? tabs[0];
+  const built = opened.includes(current) ? opened : [...opened, current];
+  const pick = (k: DetailsTab) => {
+    if (k === current) return;
+    setTab(k);
+    setOpened((o) => (o.includes(k) ? o : [...o, k]));
+  };
   const tabName: Record<DetailsTab, string> = { episodes: t('details.episodes'), about: t('details.about'), cast: t('details.cast'), similar: t('details.moreLikeThis') };
   // The second line of the big button: which episode, and how much is left.
   const ep = target.video?.season != null && target.video?.episode != null ? t('episode.short', { season: target.video.season, episode: target.video.episode }) : '';
@@ -365,8 +374,8 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
               className={`details-tab ${k === current ? 'is-active' : ''}`}
               data-nav=""
               data-nav-id={`details:tab:${k}`}
-              onClick={() => setTab(k)}
-              onFocus={() => setTab(k)}
+              onClick={() => pick(k)}
+              onFocus={() => pick(k)}
             >
               {tabName[k]}
             </button>
@@ -374,10 +383,13 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
         </div>
         <div className={`details-panel ${current === 'episodes' && m.poster ? 'details-panel--with-art' : ''}`} role="tabpanel">
           <div className="details-panel__main">
-            {current === 'episodes' ? <Episodes meta={m} /> : null}
-            {current === 'about' ? <About meta={m} /> : null}
-            {current === 'cast' ? <CastList meta={m} /> : null}
-            {current === 'similar' ? <Similar meta={m} /> : null}
+            {tabs
+              .filter((k) => built.includes(k))
+              .map((k) => (
+                <div key={k} hidden={k !== current}>
+                  {k === 'episodes' ? <Episodes meta={m} /> : k === 'about' ? <About meta={m} /> : k === 'cast' ? <CastList meta={m} /> : <Similar meta={m} />}
+                </div>
+              ))}
           </div>
           {current === 'episodes' && m.poster ? (
             <div className="details-panel__art" aria-hidden="true">

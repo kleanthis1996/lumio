@@ -24,7 +24,6 @@ const MAIN: NavItem[] = [
   { id: 'movies', key: 'nav.movies', path: paths.movies(), match: ['movies'] },
   { id: 'series', key: 'nav.series', path: paths.series(), match: ['series'] },
   { id: 'discover', key: 'nav.discover', path: paths.discover(), match: ['discover'] },
-  { id: 'ai', key: 'nav.ai', icon: 'sparkle', path: paths.ai(), match: ['ai'] },
   { id: 'library', key: 'nav.myList', path: paths.library(), match: ['library'] },
 ];
 const END: NavItem[] = [

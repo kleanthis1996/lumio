@@ -35,3 +35,29 @@
 [data-effects='minimal'] .card__media {
   transition: none;
 }
+
+/* Title page: the soft glows and shadows are the costly part to redraw while scrolling on a TV.
+   'standard' and 'minimal' keep the same look with flat edges instead of blurred halos. */
+[data-effects='standard'] .play-big,
+[data-effects='minimal'] .play-big,
+[data-effects='standard'] .screen--details .episode.is-next .episode__main,
+[data-effects='minimal'] .screen--details .episode.is-next .episode__main,
+[data-effects='standard'] .screen--details .episode__main:focus,
+[data-effects='minimal'] .screen--details .episode__main:focus,
+[data-effects='standard'] .details-panel__art,
+[data-effects='minimal'] .details-panel__art,
+[data-effects='standard'] .details-tab.is-active::after,
+[data-effects='minimal'] .details-tab.is-active::after {
+  box-shadow: none;
+}
+[data-effects='standard'] .play-big:focus,
+[data-effects='minimal'] .play-big:focus {
+  box-shadow: 0 0 0 0.25rem var(--lumio-midnight), 0 0 0 0.5rem var(--lumio-ice);
+}
+[data-effects='standard'] .screen--details .details__logo,
+[data-effects='minimal'] .screen--details .details__logo {
+  filter: none;
+}
+[data-effects='standard'] .details__backdrop img {
+  animation: none;
+}

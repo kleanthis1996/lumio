@@ -34,11 +34,9 @@ if (cloudEnabled()) setStremioSessionHook(cloudSignInWithStremio);
  */
 const loadSettings = () => import('../features/settings/SettingsScreen');
 const loadAddons = () => import('../features/addons/AddonsScreen');
-const loadAi = () => import('../features/ai/AiScreen');
 const loadDiagnostics = () => import('../features/diagnostics/DiagnosticsScreen');
 const SettingsScreen = lazy(() => loadSettings().then((m) => ({ default: m.SettingsScreen })));
 const AddonsScreen = lazy(() => loadAddons().then((m) => ({ default: m.AddonsScreen })));
-const AiScreen = lazy(() => loadAi().then((m) => ({ default: m.AiScreen })));
 const DiagnosticsScreen = lazy(() => loadDiagnostics().then((m) => ({ default: m.DiagnosticsScreen })));
 
 /** "Who's watching?" is shown once each time the app opens; this remembers it was, for this run. */
@@ -49,7 +47,7 @@ const onboardedForCloud = () => sessionStore.getState().onboardingComplete && se
 function prefetchScreens() {
   if (!perfStore.getState().budget.prefetchScreens) return;
   const idle = (fn: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(fn, { timeout: 5000 }) : setTimeout(fn, 2000));
-  idle(() => [loadSettings, loadAddons, loadAi, loadDiagnostics].forEach((f) => void f().catch(() => undefined)));
+  idle(() => [loadSettings, loadAddons, loadDiagnostics].forEach((f) => void f().catch(() => undefined)));
 }
 
 /** Identity of the mounted screen. Query/section changes inside a screen do not remount it. */
@@ -73,8 +71,6 @@ function renderScreen(route: Route) {
       return <HomeScreen />;
     case 'discover':
       return <DiscoverHub type={route.type} genre={route.genre} mood={route.mood} />;
-    case 'ai':
-      return <AiScreen initialQuery={route.q} />;
     case 'diagnostics':
       return <DiagnosticsScreen />;
     case 'movies':

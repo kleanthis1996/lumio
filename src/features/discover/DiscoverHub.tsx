@@ -149,12 +149,6 @@ function Moods({ type }: { type: DiscoverType }) {
         </Row>
       </div>
 
-      <section className="discover-ai">
-        <span>{t('discover.aiHint')}</span>
-        <Button icon="sparkle" navId="discover:ai" onClick={() => navigate(paths.ai())}>
-          {t('discover.askAi')}
-        </Button>
-      </section>
     </Screen>
   );
 }

@@ -145,16 +145,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
               </div>
             </div>
           ) : null}
-          <EmptyState
-            icon="sparkle"
-            title={t('search.startTitle')}
-            message={t('search.startMessage')}
-            action={
-              <Button icon="sparkle" navId="search:ai" onClick={() => navigate(paths.ai())}>
-                {t('search.tryAi')}
-              </Button>
-            }
-          />
+          <EmptyState icon="search" title={t('search.startTitle')} message={t('search.startMessage')} />
         </div>
       ) : result.isLoading && !result.data ? (
         <div className="state">
