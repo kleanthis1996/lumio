@@ -329,6 +329,29 @@ struct FloatingTabBar: View {
     }
 }
 
+/// Frosted dark glass that fades out: solid towards `from`, clear at the other end. Used behind
+/// the pinned header and where the Home banner meets the rest of the page.
+struct FrostFade: View {
+    var from: Edge = .top
+    var darkness: Double = 0.68
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            Theme.midnight.opacity(darkness)
+        }
+        .mask(
+            LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black.opacity(0.85), location: 0.55),
+                .init(color: .black.opacity(0), location: 1),
+            ], startPoint: from == .top ? .top : .bottom, endPoint: from == .top ? .bottom : .top)
+        )
+        .environment(\.colorScheme, .dark)
+        .allowsHitTesting(false)
+    }
+}
+
 /// How far a page has scrolled (0 at the top), measured by a ScrollOffsetReader.
 struct ScrollOffsetKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
@@ -358,22 +381,11 @@ struct PinnedHeader<Content: View>: View {
             .padding(.top, topInset)
             .padding(.bottom, 10)
             .background {
-                // A frosted dark fade behind the header, reaching well below it: clearly there,
+                // Frosted dark glass behind the header, reaching well below it: clearly there,
                 // but the picture still shows through; a little stronger once scrolled.
-                let fade = LinearGradient(stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black.opacity(0.85), location: 0.55),
-                    .init(color: .black.opacity(0), location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    Theme.midnight.opacity(scrolled ? 0.82 : 0.68)
-                }
-                .mask(fade)
-                .padding(.bottom, -90)
-                .allowsHitTesting(false)
-                .environment(\.colorScheme, .dark)
-                .animation(.easeOut(duration: 0.25), value: scrolled)
+                FrostFade(from: .top, darkness: scrolled ? 0.82 : 0.68)
+                    .padding(.bottom, -90)
+                    .animation(.easeOut(duration: 0.25), value: scrolled)
             }
     }
 }

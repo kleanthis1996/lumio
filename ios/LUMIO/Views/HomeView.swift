@@ -171,6 +171,13 @@ struct HeroCarousel: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .frame(width: width, height: heroHeight)
+                .background(alignment: .bottom) {
+                    // The banner's frosted lower edge continues a little into the page below,
+                    // so there is no line where the banner ends.
+                    FrostFade(from: .top, darkness: 0.5)
+                        .frame(height: 140)
+                        .offset(y: 140)
+                }
                 HStack(spacing: 8) {
                     ForEach(0..<items.count, id: \.self) { i in
                         Circle().fill(i == index ? Theme.text : Theme.text.opacity(0.35)).frame(width: 8, height: 8)
@@ -212,6 +219,10 @@ struct HeroCarousel: View {
     private func slide(_ meta: MetaPreview, detail: MetaDetail?) -> some View {
         ZStack(alignment: .bottomLeading) {
             FadingBackdrop(url: meta.background ?? meta.poster)
+            // The same frosted glass as the header, across the banner's lower part (behind the
+            // text and buttons), so the banner melts into the page instead of ending.
+            FrostFade(from: .bottom, darkness: 0.5)
+                .frame(height: min(320, heroHeight * 0.5))
             VStack(alignment: .leading, spacing: 14) {
                 Text(isNew(meta) ? tr("home.newRelease") : tr("home.featured"))
                     .font(.footnote.weight(.semibold))
