@@ -102,4 +102,35 @@ enum AddonClient {
             return replies.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
     }
+
+    /// Subtitles from every subtitle addon for this video. The file's hash, size and name are
+    /// sent when the stream declared them (OpenSubtitles uses them to find exact matches).
+    static func subtitles(addons: [Addon], type: String, videoId: String, source: LumioCore.Source?) async -> [LumioCore.SubtitleRef] {
+        var extra: [(String, String)] = []
+        if let h = source?.videoHash { extra.append(("videoHash", h)) }
+        if let size = source?.videoSize, size > 0 { extra.append(("videoSize", String(Int64(size)))) }
+        if let f = source?.filename { extra.append(("filename", f)) }
+        let targets = addons.filter { $0.supports("subtitles", type: type, id: videoId) }
+        return await withTaskGroup(of: (Int, [LumioCore.SubtitleRef]).self) { group in
+            for (i, addon) in targets.enumerated() {
+                group.addTask {
+                    guard let url = AddonClient.link(addon, "subtitles", type, videoId, extra: extra), let body = try? await AddonClient.getJSON(url) else { return (i, []) }
+                    return (i, LumioCore.subtitleRefs(body.list("subtitles")))
+                }
+            }
+            var all: [(Int, [LumioCore.SubtitleRef])] = []
+            for await r in group { all.append(r) }
+            return all.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
+        }
+    }
+
+    /// Downloads one subtitle file (2 MB at most). Greek files that aren't UTF-8 are usually Windows-1253.
+    static func subtitleText(_ url: URL) async -> String? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 8
+        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 2_000_000 else { return nil }
+        if let text = String(data: data, encoding: .utf8) { return text }
+        let greek = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.windowsGreek.rawValue)))
+        return String(data: data, encoding: greek) ?? String(data: data, encoding: .isoLatin1)
+    }
 }

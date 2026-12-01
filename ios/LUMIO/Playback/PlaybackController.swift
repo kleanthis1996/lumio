@@ -15,6 +15,8 @@ final class PlaybackController: ObservableObject {
 
     @Published private(set) var status: Status = .preparing
     let player = AVPlayer()
+    let subtitles = SubtitleController()
+    private var subtitleObserver: Any?
 
     let meta: MetaDetail
     let video: Video?
@@ -202,6 +204,11 @@ final class PlaybackController: ObservableObject {
                 if noVideo || soundOnly { self.next() }
             }
             status = .playing
+            let source = sources[min(attempt, sources.count - 1)]
+            Task {
+                let duration = (try? await item.asset.load(.duration))?.seconds ?? 0
+                await self.subtitles.load(addons: self.model.addons, meta: self.meta, video: self.video, source: source, duration: duration.isFinite ? duration : 0, preference: self.model.settings.subtitleLanguage)
+            }
             if startPosition > 5 {
                 player.seek(to: CMTime(seconds: startPosition, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             }
@@ -259,8 +266,20 @@ final class PlaybackController: ObservableObject {
         }
     }
 
+    /// Subtitle choice from the player's menu. Greek, English and Off become the setting, as on the TVs.
+    func chooseSubtitles(_ lang: String?) {
+        let code = lang ?? "off"
+        if ["el", "en", "off"].contains(code) { model.setSubtitleLanguage(code) }
+        Task { await subtitles.choose(lang) }
+    }
+
     private func observeTime() {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
+        if let subtitleObserver { player.removeTimeObserver(subtitleObserver) }
+        subtitleObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 5), queue: .main) { [weak self] time in
+            let seconds = time.seconds
+            Task { @MainActor in self?.subtitles.update(time: seconds) }
+        }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 15, preferredTimescale: 1), queue: .main) { [weak self] _ in
             Task { @MainActor in self?.save(final: false) }
         }
@@ -288,6 +307,8 @@ final class PlaybackController: ObservableObject {
         player.pause()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+        if let subtitleObserver { player.removeTimeObserver(subtitleObserver) }
+        subtitleObserver = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         statusObservation = nil
@@ -313,6 +334,7 @@ struct SystemPlayer: UIViewControllerRepresentable {
 struct PlayerScreen: View {
     @StateObject var controller: PlaybackController
     @Environment(\.dismiss) private var dismiss
+    @State private var showSubtitles = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -333,6 +355,18 @@ struct PlayerScreen: View {
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 Spacer()
+                if controller.status == .playing {
+                    Button {
+                        showSubtitles = true
+                    } label: {
+                        Label(tr("player.subtitles"), systemImage: "captions.bubble")
+                            .font(.title3.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 48)
+                            .background(Theme.indigo, in: Capsule())
+                    }
+                    .foregroundStyle(Theme.text)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -342,6 +376,9 @@ struct PlayerScreen: View {
                 Color.black
                 SystemPlayer(player: controller.player)
                     .opacity(controller.status == .playing ? 1 : 0)
+                if controller.status == .playing {
+                    SubtitleOverlay(subtitles: controller.subtitles)
+                }
                 switch controller.status {
                 case .preparing, .trying:
                     VStack(spacing: 16) {
@@ -367,6 +404,11 @@ struct PlayerScreen: View {
         }
         .background(Color.black.ignoresSafeArea())
         .task { await controller.start() }
+        .sheet(isPresented: $showSubtitles) {
+            SubtitleSheet(subtitles: controller.subtitles) { lang in
+                controller.chooseSubtitles(lang)
+            }
+        }
         .onDisappear { controller.stop() }
         .statusBarHidden(true)
     }

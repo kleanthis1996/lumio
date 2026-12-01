@@ -21,6 +21,8 @@ final class AppModel: ObservableObject {
         var language: Lang?
         /// "en" (original language first, then English) or "el" (Greek when available), as on the TVs.
         var audioLanguage: String = "en"
+        /// "auto", "el", "en" or "off", as on the TVs.
+        var subtitleLanguage: String = "auto"
         var profile: CloudProfile?
         var deviceId: String?
         var lastSync: [String: Double] = [:]
@@ -115,7 +117,7 @@ final class AppModel: ObservableObject {
         addons = []
         LocalFiles.remove(libraryFile)
         library = LibraryData()
-        let keep = DeviceSettings(language: settings.language, audioLanguage: settings.audioLanguage)
+        let keep = DeviceSettings(language: settings.language, audioLanguage: settings.audioLanguage, subtitleLanguage: settings.subtitleLanguage)
         settings = keep
         saveSettings()
         updatePhase()
@@ -221,6 +223,14 @@ final class AppModel: ObservableObject {
         libraryChanged()
     }
 
+    func setSubtitleLanguage(_ code: String) {
+        guard ["auto", "el", "en", "off"].contains(code), code != settings.subtitleLanguage else { return }
+        settings.subtitleLanguage = code
+        settings.prefsAt = nowMs()
+        saveSettings()
+        libraryChanged()
+    }
+
     /* ---------------------------------------------------------------- sync */
 
     func startSync() {
@@ -271,8 +281,9 @@ final class AppModel: ObservableObject {
             if let remote = prefs.first, let data = remote.obj("data") {
                 settings.prefsData = JSON.text(data)
                 let t = ISODate.ms(remote["updated_at"] as? String)
-                if t > settings.prefsAt, let lang = data.obj("audio")?["language"] as? String {
-                    settings.audioLanguage = lang == "el" ? "el" : "en"
+                if t > settings.prefsAt {
+                    if let lang = data.obj("audio")?["language"] as? String { settings.audioLanguage = lang == "el" ? "el" : "en" }
+                    if let sub = data.obj("subtitles")?["language"] as? String, ["auto", "el", "en", "off"].contains(sub) { settings.subtitleLanguage = sub }
                     settings.prefsAt = t
                 }
             }
@@ -289,6 +300,9 @@ final class AppModel: ObservableObject {
                 var audio = data.obj("audio") ?? ["description": false]
                 audio["language"] = settings.audioLanguage
                 data["audio"] = audio
+                var subs = data.obj("subtitles") ?? ["size": "large", "background": true, "position": "standard"]
+                subs["language"] = settings.subtitleLanguage
+                data["subtitles"] = subs
                 try await cloud.rpc("upsert_preferences", ["p_profile": p.id, "p_data": data, "p_updated_at": ISODate.string(ms: settings.prefsAt)])
                 settings.prefsData = JSON.text(data)
             }

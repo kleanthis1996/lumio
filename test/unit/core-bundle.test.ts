@@ -63,4 +63,34 @@ describe('LUMIO core bundle (for iOS, JavaScriptCore)', () => {
     assert.equal(out.total, 5);
     assert.equal(JSON.parse(core.planSources('not json') as string).order.length, 0);
   });
+  it('chooses and checks subtitles for iPhone/iPad like the TVs', () => {
+    const plan = JSON.parse(
+      core.planSubtitles(
+        JSON.stringify({
+          subtitles: [
+            { id: 'os1', url: 'https://subs/1.srt', lang: 'ell' },
+            { id: 'os2', url: 'https://subs/Film.2020.1080p.WEB.srt', lang: 'gre' },
+            { id: 'os3', url: 'https://subs/3.srt', lang: 'eng' },
+            { id: 'bad', url: 'http://plain/x.srt', lang: 'eng' },
+            { id: 'fr', url: 'https://subs/fr.srt', lang: 'fre' },
+          ],
+          embedded: [],
+          preference: 'auto',
+          appLanguage: 'el',
+          declaredAudio: ['en'],
+          filename: 'Film.2020.1080p.WEB.mkv',
+        }),
+      ) as string,
+    ) as { wanted: string; languages: string[]; ranked: Record<string, { url: string }[]> };
+    assert.equal(plan.wanted, 'el', 'Greek interface, English audio → Greek subtitles');
+    assert.deepEqual(plan.languages, ['el', 'en', 'fr']);
+    assert.equal(plan.ranked.el[0].url, 'https://subs/Film.2020.1080p.WEB.srt', 'release-name match first');
+    assert.equal(plan.ranked.en.length, 1, 'plain http dropped');
+
+    const srt = Array.from({ length: 40 }, (_, i) => `${i + 1}\n00:${String(i).padStart(2, '0')}:01,000 --> 00:${String(i).padStart(2, '0')}:03,000\nLine ${i}\n`).join('\n');
+    const fit = JSON.parse(core.prepareSubtitle(srt, 2500) as string) as { ok: boolean; cues: [number, number, string][] };
+    assert.equal(fit.ok, true);
+    assert.deepEqual(fit.cues[0], [1, 3, 'Line 0']);
+    assert.equal((JSON.parse(core.prepareSubtitle(srt, 20000) as string) as { ok: boolean }).ok, false, 'another cut: too short for the video');
+  });
 });

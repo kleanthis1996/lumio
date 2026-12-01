@@ -40,6 +40,16 @@ struct SettingsView: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                Section(tr("settings.subtitles")) {
+                    Picker(tr("settings.subtitles"), selection: Binding(get: { model.settings.subtitleLanguage }, set: { model.setSubtitleLanguage($0) })) {
+                        Text(tr("settings.subtitlesAuto")).tag("auto")
+                        Text(tr("settings.subtitlesGreek")).tag("el")
+                        Text(tr("settings.subtitlesEnglish")).tag("en")
+                        Text(tr("settings.subtitlesOff")).tag("off")
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
                 Section(tr("settings.addons")) {
                     Text(tr("settings.addonsCount", ["n": String(model.addons.count)]))
                     ForEach(model.addons) { addon in
