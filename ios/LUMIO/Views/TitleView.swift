@@ -67,10 +67,8 @@ struct TitleView: View {
 
     /// The film's backdrop under the status bar, fading into the night background.
     private func backdrop(width: CGFloat, height: CGFloat) -> some View {
-        FillImage(url: (detail?.preview ?? meta).background ?? meta.poster)
+        FadingBackdrop(url: (detail?.preview ?? meta).background ?? meta.poster)
             .frame(width: width, height: height)
-            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.55), .clear, .clear, Theme.midnight.opacity(0.75), Theme.midnight], startPoint: .top, endPoint: .bottom))
-            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.6), .clear], startPoint: .leading, endPoint: .center))
     }
 
     private func load() async {

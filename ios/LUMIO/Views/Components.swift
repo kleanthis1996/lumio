@@ -28,6 +28,26 @@ struct FillImage: View {
     }
 }
 
+/// A film's backdrop that melts into the page: it fades out towards the bottom (and a little on
+/// the left, behind the text) instead of ending in an edge.
+struct FadingBackdrop: View {
+    let url: URL?
+
+    var body: some View {
+        FillImage(url: url)
+            .mask(
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.45),
+                    .init(color: .black.opacity(0.6), location: 0.72),
+                    .init(color: .clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
+            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.65), Theme.midnight.opacity(0.15), .clear], startPoint: .leading, endPoint: .trailing))
+            .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.45), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.22)))
+    }
+}
+
 struct PosterCard: View {
     let meta: MetaPreview
     var width: CGFloat = 150

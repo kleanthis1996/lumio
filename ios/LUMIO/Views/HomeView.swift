@@ -202,9 +202,7 @@ struct HeroCarousel: View {
 
     private func slide(_ meta: MetaPreview, detail: MetaDetail?) -> some View {
         ZStack(alignment: .bottomLeading) {
-            FillImage(url: meta.background ?? meta.poster)
-                .overlay(LinearGradient(colors: [Theme.midnight.opacity(0.85), Theme.midnight.opacity(0.1), .clear], startPoint: .leading, endPoint: .trailing))
-                .overlay(LinearGradient(colors: [.clear, .clear, Theme.midnight], startPoint: .top, endPoint: .bottom))
+            FadingBackdrop(url: meta.background ?? meta.poster)
             VStack(alignment: .leading, spacing: 14) {
                 Text(isNew(meta) ? tr("home.newRelease") : tr("home.featured"))
                     .font(.footnote.weight(.semibold))

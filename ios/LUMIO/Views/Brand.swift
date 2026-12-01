@@ -293,13 +293,23 @@ struct FloatingTabBar: View {
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .background {
                         if selection == tab {
-                            // Lit like the selected profile: bright outline, violet glow around it.
-                            RoundedRectangle(cornerRadius: 22)
-                                .fill(LinearGradient(colors: [Theme.violet.opacity(0.75), Theme.indigo], startPoint: .bottom, endPoint: .top))
-                                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.ice, lineWidth: 2))
-                                .shadow(color: Theme.violet.opacity(0.9), radius: 14)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 1)
+                            // A soft violet light rising from under the tab. Blurred, so it fades
+                            // out by itself and has no edge to be cut.
+                            Ellipse()
+                                .fill(Theme.violet.opacity(0.85))
+                                .frame(width: 120, height: 54)
+                                .blur(radius: 22)
+                                .offset(y: 16)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if selection == tab {
+                            Capsule()
+                                .fill(LinearGradient(colors: [.clear, Theme.ice, .clear], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: 56, height: 3)
+                                .shadow(color: Theme.accent, radius: 6)
+                                .offset(y: 7)
                         }
                     }
                 }
@@ -309,7 +319,10 @@ struct FloatingTabBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Theme.indigo.opacity(0.92), in: Capsule())
-        .overlay(Capsule().stroke(LinearGradient(colors: [Theme.accent.opacity(0.6), Color.white.opacity(0.08)], startPoint: .leading, endPoint: .trailing), lineWidth: 1))
+        // The light stays inside the bar's rounded shape, as in the design.
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(LinearGradient(colors: [Theme.accent.opacity(0.75), Theme.violet.opacity(0.35), Color.white.opacity(0.08), Theme.violet.opacity(0.3)], startPoint: .leading, endPoint: .trailing), lineWidth: 1.2))
+        .shadow(color: Theme.violet.opacity(0.35), radius: 18)
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
         .frame(maxWidth: 820)
         .padding(.horizontal, 24)
