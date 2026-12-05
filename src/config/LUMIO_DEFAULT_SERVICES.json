@@ -1,0 +1,69 @@
+{
+  "packageVersion": 1,
+  "updated": "2026-12-01",
+  "approvedBy": "LUMIO founder",
+  "notes": "LUMIO's default services. Mandatory services are added for every user, once, and cannot be removed inside LUMIO. Optional services are offered in setup and Settings; the user turns them on. Never put a manifest URL that contains a personal key (debrid, API key, token) here: every user would use that account. Raise packageVersion whenever this file changes. See docs/LUMIO_DEFAULT_SERVICES.md.",
+  "services": [
+    {
+      "key": "cinemeta",
+      "name": "Cinemeta",
+      "level": "mandatory",
+      "manifestUrl": "https://v3-cinemeta.strem.io/manifest.json",
+      "expectedId": "com.linvo.cinemeta",
+      "provides": ["catalog", "meta"],
+      "configuration": "None.",
+      "purpose": "Films and series catalog and details (Home, Movies, Series, Search)."
+    },
+    {
+      "key": "subsense",
+      "name": "SubSense",
+      "level": "mandatory",
+      "manifestUrl": null,
+      "expectedId": null,
+      "provides": ["subtitles"],
+      "configuration": "Founder configuration: Greek and English, no API keys. Create it at https://subsense.nepiraw.com and paste its manifest URL here.",
+      "purpose": "Greek and English subtitles from many sources."
+    },
+    {
+      "key": "ultimate-smart-subs",
+      "name": "Ultimate Smart Subs",
+      "level": "optional",
+      "manifestUrl": null,
+      "expectedId": null,
+      "provides": ["subtitles"],
+      "configuration": "Key-free configuration (Greek and English). Paste its manifest URL here.",
+      "purpose": "Subtitles matched to the exact video."
+    },
+    {
+      "key": "streaming-catalogs",
+      "name": "Streaming Catalogs",
+      "level": "optional",
+      "manifestUrl": null,
+      "expectedId": null,
+      "provides": ["catalog"],
+      "configuration": "Choose the services to show; no personal keys. Paste its manifest URL here.",
+      "purpose": "What's trending on the big streaming services."
+    },
+    {
+      "key": "watchhub",
+      "name": "WatchHub",
+      "level": "optional",
+      "manifestUrl": null,
+      "expectedId": null,
+      "provides": ["stream"],
+      "configuration": "None. Paste the official manifest URL here.",
+      "purpose": "Where a title is available on legal streaming services."
+    },
+    {
+      "key": "torrentio",
+      "name": "Torrentio",
+      "level": "optional",
+      "manifestUrl": "https://torrentio.strem.fun/manifest.json",
+      "expectedId": "com.stremio.torrentio.addon",
+      "provides": ["stream"],
+      "configuration": "None in this package. Without the user's own debrid service its links are torrents, which LUMIO cannot play; a user who has one configures Torrentio at https://torrentio.strem.fun with their own key.",
+      "purpose": "Stream sources, offered as a choice in setup (off by default).",
+      "needsOwnDebrid": true
+    }
+  ]
+}

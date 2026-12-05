@@ -110,15 +110,15 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await ctx.close();
   });
 
-  it('onboarding: language suggested from the device, then the Stremio account step (demo chosen here)', async () => {
+  it('onboarding: language suggested from the device, then the LUMIO welcome (demo chosen here)', async () => {
     await page.waitForSelector('.language-choices', { timeout: 6000 });
     assert.equal(await waitForFocus((id) => id?.startsWith('lang:')), 'lang:en');
     await press('Enter');
-    // No Stremio service in this test: the QR code cannot be created, so "New code" is offered.
-    assert.ok((await waitForFocus((id) => id === 'onboarding:use-password' || id === 'onboarding:newcode'))?.startsWith('onboarding:'), 'setup opens on the account step');
-    assert.ok(await page.isVisible('text=Connect your Stremio account'));
-    assert.ok(await page.isVisible('text=Scan with your phone'));
-    await pressUntil('ArrowDown', (id) => ['onboarding:demo', 'onboarding:skip', 'onboarding:back'].includes(id));
+    assert.equal(await waitForFocus((id) => id?.startsWith('onboarding:')), 'onboarding:create', 'the welcome opens on Create account');
+    assert.ok(await page.isVisible('text=Welcome to LUMIO'));
+    assert.ok(await page.isVisible('[data-nav-id="onboarding:signin"]'));
+    assert.equal(await page.locator('.onboarding >> text=/stremio/i').count(), 0, 'no Stremio wording on the welcome');
+    await pressUntil('ArrowDown', (id) => ['onboarding:demo', 'onboarding:skip', 'onboarding:language'].includes(id));
     await pressUntil('ArrowLeft', (id) => id === 'onboarding:demo');
     await press('Enter');
     await page.waitForSelector('[data-testid="home-loader"]', { timeout: 6000 });
@@ -240,10 +240,12 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await goto('/', 600);
   });
 
-  it('Start from beginning: on the title page next to Resume; plays from 0:00', async () => {
+  it('Start from beginning: under More on the title page; plays from 0:00', async () => {
     await goto('/details/movie/lumiodemo%3Airon-orchard', 900);
-    await page.waitForSelector('[data-nav-id="details:start-over:lumiodemo:iron-orchard"]', { timeout: 5000 });
+    await page.waitForSelector('[data-nav-id="details:more:lumiodemo:iron-orchard"]', { timeout: 5000 });
     assert.match(await page.textContent('[data-nav-id="details:play:lumiodemo:iron-orchard"]'), /Resume/);
+    assert.equal(await page.locator('[data-nav-id="details:start-over:lumiodemo:iron-orchard"]').count(), 0, 'Start from beginning is behind More');
+    await page.click('[data-nav-id="details:more:lumiodemo:iron-orchard"]');
     await page.click('[data-nav-id="details:start-over:lumiodemo:iron-orchard"]');
     await page.waitForSelector('.player__sim-banner', { timeout: 8000 });
     await page.waitForFunction(() => window.__lumioDebug.phase() === 'active', null, { timeout: 8000 });
@@ -470,10 +472,20 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
 
   it('audio and subtitle preferences are independent of the app language', async () => {
     await page.click('[data-nav-id="pref-audio:el"]');
-    await page.click('[data-nav-id="pref-subs:en"]');
-    const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:preferences')).data);
+    // Subtitle languages: an ordered list (English is first here: an earlier test picked English
+    // subtitles by hand in the player, which is remembered). Greek moved above English.
+    assert.deepEqual(await page.locator('.sub-langs__name').allTextContents(), ['English', 'Greek']);
+    await page.click('[data-nav-id="settings:up:el"]');
+    let prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:preferences')).data);
     assert.equal(prefs.audio.language, 'el');
-    assert.equal(prefs.subtitles.language, 'en');
+    assert.equal(prefs.subtitles.language, 'auto');
+    assert.deepEqual(prefs.subtitles.languages, ['el', 'en']);
+    // Off keeps the list for later.
+    await page.click('[data-nav-id="pref-subs"]');
+    prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('lumio:preferences')).data);
+    assert.equal(prefs.subtitles.language, 'off');
+    assert.deepEqual(prefs.subtitles.languages, ['el', 'en']);
+    await page.click('[data-nav-id="pref-subs"]');
     assert.equal(await page.getAttribute('html', 'lang'), 'en');
   });
 
@@ -509,6 +521,9 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await goto('/details/movie/lumiodemo%3Asignal-fire', 1500);
     await waitForFocus((id) => id?.startsWith('details:play:'));
     await press('ArrowRight', 2);
+    assert.equal(await focusedId(), 'details:more:lumiodemo:signal-fire');
+    await press('Enter');
+    await press('ArrowRight');
     assert.equal(await focusedId(), 'details:sources:lumiodemo:signal-fire');
     await press('Enter');
     await page.waitForSelector('.sources__list', { timeout: 5000 });
@@ -639,9 +654,14 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
   });
 
   /** Fresh app with a simulated Android host that answers like Stremio; the account holds the fixture addon. */
-  const accountContext = async ({ approveAfterReads = 2 } = {}) => {
+  const accountContext = async ({ approveAfterReads = 2, signIn = true } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US' });
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    // LUMIO's included services, answered locally (no real network in tests).
+    const fakeManifest = (id, name, resources) => ({ id, version: '1.0.0', name, description: '', resources, types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [], behaviorHints: {} });
+    const json = (body) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    await ctx.route('https://v3-cinemeta.strem.io/**', (r) => (r.request().url().endsWith('/manifest.json') ? r.fulfill(json(fakeManifest('com.linvo.cinemeta', 'Cinemeta', ['catalog', 'meta']))) : r.fulfill(json({ metas: [] }))));
+    await ctx.route('https://torrentio.strem.fun/**', (r) => r.fulfill(json(fakeManifest('com.stremio.torrentio.addon', 'Torrentio', ['stream']))));
     await ctx.addInitScript(
       ({ manifestUrl, approveAfterReads }) => {
         window.__apiCalls = [];
@@ -652,6 +672,10 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
             window.__apiCalls.push(method);
             const reply = async () => {
               if (method === 'login') return body.password === 'correct horse' ? { result: { authKey: 'k-1', user: { email: body.email } } } : { error: { message: 'Wrong password', code: 3 } };
+              if (method === 'register') {
+                window.__registerBodies = [...(window.__registerBodies ?? []), body];
+                return body.email === 'taken@example.com' ? { error: { message: 'User already exists', code: 9 } } : { result: { authKey: 'k-3', user: { _id: 'new-user' } } };
+              }
               if (method === 'linkCreate') return { result: { code: 'TV42', link: 'https://www.stremio.com/link?code=TV42', qrcode: '' } };
               if (method === 'linkRead') return ++reads >= approveAfterReads ? { result: { authKey: 'k-2' } } : { error: { message: 'pending', code: 1 } };
               if (method === 'addonCollectionGet') return { result: { addons: [{ transportUrl: manifestUrl, manifest: await (await fetch(manifestUrl)).json(), flags: {} }] } };
@@ -670,7 +694,20 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     await introGone(p);
     await p.waitForSelector('.language-choices', { timeout: 6000 });
     await p.keyboard.press('Enter');
+    await p.waitForSelector('[data-nav-id="onboarding:create"]:focus', { timeout: 5000 });
+    if (signIn) {
+      await p.keyboard.press('ArrowRight');
+      await p.keyboard.press('Enter');
+    }
     return { ctx, p, errors };
+  };
+
+  /** "Preparing your LUMIO": every line reflects what really happened, then Start watching. */
+  const finishSetup = async (p, expectStates = { catalog: 'done', streams: 'done' }) => {
+    await p.waitForSelector('[data-nav-id="setup:enter"]:focus', { timeout: 10000 });
+    assert.ok(await p.isVisible('text=Preparing your LUMIO'));
+    for (const [step, state] of Object.entries(expectStates)) assert.equal(await p.getAttribute(`[data-step="${step}"]`, 'data-state'), state, step);
+    await p.keyboard.press('Enter');
   };
 
   const expectImportedHome = async (p) => {
@@ -678,7 +715,16 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.ok(await p.isVisible('.account-review__list >> text=LUMIO Test Addon'));
     await p.waitForSelector('[data-nav-id="onboarding:confirm"]:focus', { timeout: 3000 });
     await p.keyboard.press('Enter');
+    await finishSetup(p);
+    // LUMIO's services step: Cinemeta is included; optional Torrentio stays off unless chosen.
+    await p.waitForSelector('[data-nav-id="services:continue"]:focus', { timeout: 8000 });
+    assert.ok(await p.isVisible('.services >> text=Cinemeta'));
+    assert.equal(await p.getAttribute('[data-nav-id="service:torrentio"]', 'aria-checked'), 'false', 'optional services are off by default');
+    await p.keyboard.press('Enter');
     await p.waitForSelector('.row__title >> text=Test Movies', { timeout: 8000 });
+    const installed = await p.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join(' '));
+    assert.ok(installed.includes('com.linvo.cinemeta'), 'Cinemeta was added and verified');
+    assert.ok(!installed.includes('com.stremio.torrentio.addon'), 'Torrentio was not added by itself');
     assert.equal(await p.locator('.demo-badge').count(), 0, 'no demo content after importing the account');
     const stored = await p.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join(' '));
     assert.ok(!/correct horse|k-1|k-2/.test(stored), 'no password or session key stored');
@@ -694,6 +740,56 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.deepEqual(calls.slice(0, 1), ['linkCreate']);
     assert.deepEqual(calls.slice(-2), ['addonCollectionGet', 'logout'], 'session is signed out right after the import');
     assert.ok(!calls.includes('login'), 'no password involved');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  it('create a LUMIO account: checks the form, explains the provider, then subtitle languages, real setup steps, Home', async () => {
+    const { ctx, p, errors } = await accountContext({ signIn: false });
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('[data-nav-id="signup:email"]:focus', { timeout: 5000 });
+    assert.ok(await p.isVisible('text=Create your LUMIO account'));
+    assert.ok(await p.isVisible('text=stremio.com/tos'), 'the provider and its terms are disclosed where consent is given');
+    await p.fill('[data-nav-id="signup:email"]', 'new@example.com');
+    await p.fill('[data-nav-id="signup:password"]', 'lumio2026');
+    await p.fill('[data-nav-id="signup:confirm"]', 'lumio2027');
+    await p.click('[data-nav-id="signup:create"]');
+    await p.waitForSelector('text=The two passwords don’t match.', { timeout: 3000 });
+    assert.ok(await p.isVisible('text=Please accept the Terms of Service'));
+    assert.equal(await p.evaluate(() => (window.__registerBodies ?? []).length), 0, 'nothing is sent while the form has problems');
+    // Already used e-mail → a LUMIO message and "Sign in instead", never the raw error.
+    await p.fill('[data-nav-id="signup:email"]', 'taken@example.com');
+    await p.fill('[data-nav-id="signup:password"]', 'lumio2026');
+    await p.fill('[data-nav-id="signup:confirm"]', 'lumio2026');
+    await p.click('[data-nav-id="signup:terms"]');
+    await p.click('[data-nav-id="signup:create"]');
+    await p.waitForSelector('text=There’s already an account with this e-mail.', { timeout: 5000 });
+    assert.equal(await p.locator('text=User already exists').count(), 0);
+    assert.equal(await p.inputValue('[data-nav-id="signup:password"]'), '', 'the password is cleared after an attempt');
+    await p.fill('[data-nav-id="signup:email"]', 'new@example.com');
+    await p.fill('[data-nav-id="signup:password"]', 'lumio2026');
+    await p.fill('[data-nav-id="signup:confirm"]', 'lumio2026');
+    await p.click('[data-nav-id="signup:create"]');
+    // Subtitle languages: Greek, then English to start with; add German by searching.
+    await p.waitForSelector('text=Choose your subtitle languages', { timeout: 8000 });
+    assert.deepEqual(await p.locator('.sub-langs__name').allTextContents(), ['Greek', 'English']);
+    await p.click('[data-nav-id="onboarding:lang-add"]');
+    await p.fill('[data-nav-id="onboarding:lang-search"]', 'germ');
+    await p.click('[data-nav-id="onboarding:add:de"]');
+    await p.click('[data-nav-id="onboarding:up:de"]');
+    assert.deepEqual(await p.locator('.sub-langs__name').allTextContents(), ['Greek', 'German', 'English']);
+    await p.click('[data-nav-id="onboarding:lang-done"]');
+    await p.click('[data-nav-id="onboarding:subs-continue"]');
+    await finishSetup(p);
+    await p.waitForSelector('[data-nav-id="services:continue"]:focus', { timeout: 8000 });
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('.row__title >> text=Test Movies', { timeout: 8000 });
+    const sent = await p.evaluate(() => window.__registerBodies.at(-1));
+    assert.deepEqual(sent.gdpr_consent, { tos: true, privacy: true, marketing: false, from: 'lumio' });
+    assert.deepEqual(await p.evaluate(() => window.__apiCalls.filter((m) => m !== 'linkCreate' && m !== 'linkRead')), ['register', 'register', 'addonCollectionGet', 'logout']);
+    const stored = await p.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join(' '));
+    assert.ok(stored.includes('"languages":["el","de","en"]'), 'the chosen order is saved');
+    assert.ok(!stored.includes('lumio2026') && !stored.includes('k-3'), 'no password or session key stored');
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -767,6 +863,73 @@ describe('LUMIO end-to-end (remote / keyboard only)', () => {
     assert.deepEqual(await p.evaluate(() => window.__csp), []);
     assert.deepEqual(errors, []);
     await ctx.close();
+  });
+
+  it('Launcher Mode (Android host): hidden entrance, PIN setup, menu, HOME key, wrong-PIN wait', async () => {
+    const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, locale: 'en-US' });
+    await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    // Stand-in for the Android host: only the Launcher Mode calls (what LumioBridge.kt exposes).
+    await p.addInitScript(() => {
+      const s = { enabled: false, isDefault: false };
+      window.__calls = [];
+      window.LumioNative = {
+        launcherStatus: () => JSON.stringify({ manufacturer: 'Xiaomi', brand: 'Xiaomi', model: 'MIBOX4', androidVersion: '9', sdk: 28, leanback: true, television: true, microphone: true, dpad: true, launcherEnabled: s.enabled, isDefaultHome: s.isDefault, homes: [{ package: 'com.google.android.tvlauncher', label: 'Android TV Home', system: true, self: false, default: !s.isDefault }, ...(s.enabled ? [{ package: 'app.lumio.tv', label: 'LUMIO', system: false, self: true, default: s.isDefault }] : [])], settings: { settings: true, wifi: true, bluetooth: true, apps: true, storage: true, network: true, about: true, 'home-settings': false } }),
+        setLauncherMode: (on) => { window.__calls.push(`mode:${on}`); s.enabled = on; if (!on) s.isDefault = false; return true; },
+        chooseDefaultHome: () => { window.__calls.push('choose'); s.isDefault = true; return 'chooser'; },
+        openOtherHome: () => (window.__calls.push('other-home'), true),
+        openSystemSettings: (t) => (window.__calls.push(`open:${t}`), true),
+        restartApp: () => window.__calls.push('restart'),
+      };
+    });
+    const focusedHere = () => p.evaluate(() => document.activeElement?.getAttribute('data-nav-id'));
+    await p.goto(base);
+    await p.waitForSelector('.language-choices', { timeout: 20000 });
+    await p.click('[data-nav-id="lang:en"]');
+    await p.click('[data-nav-id="onboarding:demo"]');
+    await p.waitForSelector('[data-testid="home-loader"]', { state: 'detached', timeout: 20000 });
+
+    // Hidden entrance: Settings → About → OK five times on the logo.
+    await p.evaluate(() => { location.hash = '/settings/about'; });
+    await p.waitForSelector('[data-nav-id="settings:about-logo"]', { timeout: 8000 });
+    await p.focus('[data-nav-id="settings:about-logo"]');
+    for (let i = 0; i < 4; i++) await p.keyboard.press('Enter');
+    assert.notEqual(await p.evaluate(() => location.hash), '#/admin', 'four presses are not enough');
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('text=Create an administrator PIN', { timeout: 5000 });
+
+    // First-time setup with the remote's number keys, then confirm.
+    for (const k of '4817') await p.keyboard.press(k);
+    await p.click('[data-nav-id="pin:ok"]');
+    await p.waitForSelector('text=Enter the same PIN again.');
+    for (const k of '4817') await p.keyboard.press(k);
+    await p.click('[data-nav-id="pin:ok"]');
+    await p.waitForSelector('text=LUMIO Launcher Mode', { timeout: 5000 });
+    const stored = await p.evaluate(() => localStorage.getItem('lumio:admin-pin'));
+    assert.ok(stored && !stored.includes('4817'), 'PIN not stored in plain text');
+    assert.ok(await p.isVisible('text=Off: Android’s own home screen is used.'));
+
+    // Turn on → choose LUMIO as Home.
+    await p.click('[data-nav-id="admin:launcher-on"]');
+    await p.waitForSelector('text=On: LUMIO is this TV’s home screen.', { timeout: 5000 });
+    await p.click('[data-nav-id="admin:open:wifi"]');
+    await p.click('[data-nav-id="admin:other-home"]');
+    assert.deepEqual(await p.evaluate(() => window.__calls), ['mode:true', 'choose', 'open:wifi', 'other-home']);
+
+    // HOME from Android: back to LUMIO's Home, and the administrator session ends.
+    await p.evaluate(() => window.__lumioNativeAppEvent(JSON.stringify({ type: 'home' })));
+    await p.waitForFunction(() => location.hash === '#/' || location.hash === '', null, { timeout: 5000 });
+    await p.evaluate(() => { location.hash = '/admin'; });
+    await p.waitForSelector('text=Enter the administrator PIN.', { timeout: 5000 });
+
+    // Wrong PIN three times → a wait; never a permanent lock.
+    for (let i = 0; i < 3; i++) {
+      for (const k of '1111') await p.keyboard.press(k);
+      await p.click('[data-nav-id="pin:ok"]');
+      await wait(400);
+    }
+    await p.waitForSelector('text=Too many tries. Please wait 30 seconds.', { timeout: 5000 });
+    assert.equal(await focusedHere(), "pin:ok", "focus stays on the PIN pad");
+    await p.close();
   });
 
   it('logged no runtime errors', () => {

@@ -26,6 +26,8 @@ import androidx.metrics.performance.JankStats
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import app.lumio.tv.bridge.LumioBridge
+import app.lumio.tv.launcher.DeviceCompatibilityManager
+import app.lumio.tv.launcher.LauncherController
 import app.lumio.tv.playback.Media3Player
 import app.lumio.tv.voice.SpeechInput
 import android.Manifest
@@ -50,6 +52,7 @@ class MainActivity : Activity() {
     private var jankStats: JankStats? = null
     private lateinit var speech: SpeechInput
     private var pendingSpeechLanguage: String? = null
+    private lateinit var launcher: LauncherController
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +80,20 @@ class MainActivity : Activity() {
                 } else speech.start(language)
             }
             override fun stopSpeech() = speech.stop()
+        }
+
+        launcher = LauncherController(this)
+        val compat = DeviceCompatibilityManager(this, launcher)
+        bridge.launcher = object : LumioBridge.LauncherHost {
+            override fun launcherStatus() = compat.report().toString()
+            override fun setLauncherMode(enabled: Boolean) = launcher.setEnabled(enabled)
+            override fun chooseDefaultHome() = launcher.chooseDefault()
+            override fun openOtherHome() = launcher.openOtherHome()
+            override fun openSettings(target: String) = launcher.openSettings(target)
+            override fun restartApp() {
+                startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(EXTRA_FRESH, true))
+                finish()
+            }
         }
 
         val assets = WebViewAssetLoader.Builder()
@@ -136,21 +153,38 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(bridge, "LumioNative")
         // Counts slow frames of the whole window; read on demand by Diagnostics (no periodic bridge traffic).
         jankStats = JankStats.createAndTrack(window) { frame -> bridge.recordFrame(frame.isJank) }
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(APP_URL)
+        // "Restart LUMIO" (administrator menu) starts from a fresh page.
+        if (savedInstanceState != null && !intent.getBooleanExtra(EXTRA_FRESH, false)) web.restoreState(savedInstanceState) else web.loadUrl(APP_URL)
         web.requestFocus()
     }
 
-    /** The remote's Back goes to the web app first; it returns false only on the Home root. */
+    /**
+     * The remote's Back goes to the web app first; it returns false only on the Home root. There
+     * LUMIO closes, except when it is the home screen (Launcher Mode): a home screen stays.
+     */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (::web.isInitialized && event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) {
                 web.evaluateJavascript("(window.__lumioHandleBack ? window.__lumioHandleBack() : false)") { result ->
-                    if (result != "true") finish()
+                    if (result != "true" && !isHomeScreen()) finish()
                 }
             }
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** True when Android started LUMIO as its home screen, or LUMIO is the default home screen. */
+    private fun isHomeScreen(): Boolean =
+        intent?.hasCategory(Intent.CATEGORY_HOME) == true || (::launcher.isInitialized && runCatching { launcher.isDefaultHome() }.getOrDefault(false))
+
+    /** HOME pressed while LUMIO is the home screen (singleTask): back to LUMIO's own Home page. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && ::bridge.isInitialized) {
+            bridge.emitAppEvent(JSONObject().put("type", "home"))
+        }
     }
 
     /** Android memory pressure → free native resources and tell the page to trim its caches. */
@@ -226,5 +260,6 @@ class MainActivity : Activity() {
         const val APP_URL = "https://$APP_HOST/assets/web/index.html"
         const val MIN_WEBVIEW_MAJOR = 88
         const val REQUEST_MIC = 41
+        const val EXTRA_FRESH = "app.lumio.tv.FRESH"
     }
 }

@@ -1,9 +1,15 @@
 import { onNativeAppEvent } from '../../native/appEvents';
 
 /**
- * Minimal client for the Stremio account API, limited to what LUMIO needs to import the user's
- * addon collection: `login`, `addonCollectionGet`, `logout`, plus the device-link flow used for
- * "sign in from your phone" (`linkCreate`, `linkRead`).
+ * Minimal client for the Stremio account API, limited to what LUMIO needs: creating an account
+ * (`register`), signing in (`login`), reading the add-on collection (`addonCollectionGet`),
+ * `logout`, plus the device-link flow used for "sign in from your phone" (`linkCreate`, `linkRead`).
+ *
+ * `register` body, as sent by Stremio's own web app (stremio-web src/routes/Intro/Intro.js) and
+ * typed in stremio-core (AuthRequest::Register, GDPRConsent):
+ *    `{ type: "Register", email, password, gdpr_consent: { tos, privacy, marketing, from } }`,
+ *    reply `{ result: { authKey, user } }` (AuthResponse). This is the API Stremio's own apps use;
+ *    it is not documented for third-party apps (see docs/LUMIO_ACCOUNT_ARCHITECTURE.md).
  *
  * Source of the request format (not guessed): Stremio's own open-source clients —
  *  - stremio-api-client (apiClient.js): POST `${endpoint}/api/${method}`, JSON body, the reply is
@@ -23,12 +29,17 @@ import { onNativeAppEvent } from '../../native/appEvents';
 
 export const STREMIO_API = 'https://api.strem.io/api/';
 export const STREMIO_LINK_API = 'https://link.stremio.com/api/v2/';
-const METHODS = ['login', 'addonCollectionGet', 'logout', 'linkCreate', 'linkRead'] as const;
+const METHODS = ['login', 'register', 'addonCollectionGet', 'logout', 'linkCreate', 'linkRead'] as const;
 export type StremioMethod = (typeof METHODS)[number];
 
 export class StremioApiError extends Error {
   constructor(
-    readonly kind: 'credentials' | 'network' | 'service',
+    /**
+     * credentials: wrong e-mail or password · exists: an account already uses this e-mail ·
+     * rejected: the sign-up was refused for another reason · rate-limited: too many attempts ·
+     * network · service: anything else. The raw message is for diagnostics only, never shown.
+     */
+    readonly kind: 'credentials' | 'exists' | 'rejected' | 'rate-limited' | 'network' | 'service',
     message: string,
   ) {
     super(message);
@@ -117,6 +128,7 @@ export function defaultTransport(): ApiTransport {
 
 /** Parses Stremio's `{ result } | { error }` envelope. */
 export function parseEnvelope(status: number, text: string, method: StremioMethod): unknown {
+  if (status === 429) throw new StremioApiError('rate-limited', 'Too many requests');
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -128,7 +140,11 @@ export function parseEnvelope(status: number, text: string, method: StremioMetho
     const err = env.error as { message?: unknown; code?: unknown };
     const message = typeof err.message === 'string' ? err.message.slice(0, 200) : 'Stremio returned an error';
     // Login errors are about the e-mail or password (wrong password, unknown user).
-    throw new StremioApiError(method === 'login' ? 'credentials' : 'service', message);
+    if (method === 'login') throw new StremioApiError('credentials', message);
+    // Stremio publishes no list of error codes ({ message, code } only), so a sign-up refusal is
+    // read from its message: "already in use" style → exists; anything else → rejected.
+    if (method === 'register') throw new StremioApiError(/already|exists?|taken|in use|registered/i.test(message) ? 'exists' : /too many|rate/i.test(message) ? 'rate-limited' : 'rejected', message);
+    throw new StremioApiError('service', message);
   }
   if (status !== 200 || env.result === undefined || env.result === null) throw new StremioApiError('service', `Unexpected reply from Stremio (${status})`);
   return env.result;

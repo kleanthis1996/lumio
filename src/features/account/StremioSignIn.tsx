@@ -4,7 +4,7 @@ import { Button } from '../../components/buttons/Button';
 import { Icon } from '../../components/icons';
 import { Spinner } from '../../components/feedback/Feedback';
 import { useT, type MessageKey } from '../../i18n';
-import { createLinkCode, importAddonCollection, pollLinkCode, type ImportResult, type LinkCode } from '../../integrations/stremio/account/account';
+import { createLinkCode, importAddonCollection, passwordResetUrl, pollLinkCode, type ImportResult, type LinkCode } from '../../integrations/stremio/account/account';
 import { StremioApiError } from '../../integrations/stremio/account/stremioApi';
 
 const POLL_MS = 3000;
@@ -107,7 +107,7 @@ function PhoneSignIn({ onImported, children, navPrefix }: { onImported: (r: Impo
  * TV; the password lives only in this component's state and is cleared as soon as a sign-in
  * attempt starts. The parent installs the addons in `onConfirm`.
  */
-export function StremioSignIn({ onConfirm, extraActions, initialEmail = '', navPrefix = 'account' }: { onConfirm: (result: ImportResult) => void; extraActions?: ReactNode; initialEmail?: string; navPrefix?: string }) {
+export function StremioSignIn({ onConfirm, extraActions, initialEmail = '', initialMode = 'phone', navPrefix = 'account' }: { onConfirm: (result: ImportResult) => void; extraActions?: ReactNode; initialEmail?: string; initialMode?: 'phone' | 'password'; navPrefix?: string }) {
   const tr = useT();
   const { t } = tr;
   const [email, setEmail] = useState(initialEmail);
@@ -115,7 +115,7 @@ export function StremioSignIn({ onConfirm, extraActions, initialEmail = '', navP
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
-  const [mode, setMode] = useState<'phone' | 'password'>('phone');
+  const [mode, setMode] = useState<'phone' | 'password' | 'reset'>(initialMode);
   const controller = useRef<AbortController | null>(null);
 
   const submit = async () => {
@@ -176,6 +176,30 @@ export function StremioSignIn({ onConfirm, extraActions, initialEmail = '', navP
       {extraActions}
     </div>
   ) : null;
+
+  if (mode === 'reset') {
+    // Recovery belongs to the account provider: its own reset page, opened on the phone.
+    const url = passwordResetUrl(email);
+    return (
+      <>
+        <div className="phone-signin">
+          <div className="phone-signin__qr">
+            <QrCode value={url} label={t('account.resetLabel')} />
+          </div>
+          <div className="phone-signin__text">
+            <h2 className="account-review__title">{t('account.resetTitle')}</h2>
+            <p>{t('account.resetSteps', { link: url.replace(/^https:\/\//, '') })}</p>
+            <div className="account-form__actions" data-nav-row={`${navPrefix}-reset`}>
+              <Button variant="primary" size="lg" icon="back" autoFocus navId={`${navPrefix}:reset-back`} onClick={() => setMode('password')}>
+                {t('account.back')}
+              </Button>
+            </div>
+          </div>
+        </div>
+        {more}
+      </>
+    );
+  }
 
   if (mode === 'phone') {
     return (
@@ -242,6 +266,9 @@ export function StremioSignIn({ onConfirm, extraActions, initialEmail = '', navP
         </Button>
         <Button size="lg" icon="back" navId={`${navPrefix}:use-phone`} onClick={() => setMode('phone')}>
           {t('account.usePhone')}
+        </Button>
+        <Button size="lg" icon="info" navId={`${navPrefix}:forgot`} onClick={() => setMode('reset')}>
+          {t('account.forgot')}
         </Button>
       </div>
       <p className="footnote">{t('account.privacy')}</p>

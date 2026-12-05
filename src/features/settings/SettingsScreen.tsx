@@ -1,9 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AVATAR_CREDIT } from '../../cloud/avatars';
 import { ProfilePicture } from '../../components/ProfilePicture';
 import { Screen } from '../../app/AppShell';
 import { navigate, paths } from '../../app/router';
 import { LumioLogo } from '../../brand/LumioLogo';
+import { launcherAvailable } from '../../launcher/native';
+import { ServicesPanel } from '../services/ServicesPanel';
 import { introProblem } from '../../brand/StartupIntro';
 import { Button, Chip, Toggle } from '../../components/buttons/Button';
 import { Icon, type IconName } from '../../components/icons';
@@ -12,7 +14,12 @@ import { PinPad } from '../../components/overlays/PinPad';
 import { LOCALES, setLocale, useT, type MessageKey } from '../../i18n';
 import { StremioSignIn } from '../account/StremioSignIn';
 import { httpClient } from '../../integrations/stremio/client/http';
-import type { AudioPref, SubtitlePref } from '../../playback/tracks';
+import type { AudioPref } from '../../playback/tracks';
+import { languageName } from '../../i18n/languages';
+import { SubtitleLanguages } from '../preferences/SubtitleLanguages';
+
+/** Audio languages offered in Settings (any can be the first choice; English is the default). */
+const AUDIO_LANGUAGES = ['en', 'el', 'es', 'fr', 'de', 'it', 'pt', 'tr', 'ru', 'ja', 'ko', 'zh'];
 import { resourceCache } from '../../services/resource';
 import { addonActions, addonStore, selectDemoActive } from '../../stores/addons';
 import { storage } from '../../stores/createStore';
@@ -41,22 +48,26 @@ interface SectionDef {
   label: MessageKey;
   icon: IconName;
   min: ExperienceLevel;
+  /** Where it sits in the menu. Standard viewers see Account, Playback, Appearance, Application. */
+  group: SettingsGroup;
 }
 
+type SettingsGroup = 'account' | 'playback' | 'appearance' | 'application' | 'advanced' | 'expert';
+
 const SECTIONS: SectionDef[] = [
-  { id: 'language', label: 'settings.language.title', icon: 'discover', min: 'standard' },
-  { id: 'subtitles', label: 'settings.subtitles.title', icon: 'subtitles', min: 'standard' },
-  { id: 'display', label: 'settings.display.title', icon: 'sparkle', min: 'standard' },
-  { id: 'experience', label: 'settings.experience.title', icon: 'user', min: 'standard' },
-  { id: 'about', label: 'settings.about.title', icon: 'info', min: 'standard' },
-  { id: 'sources', label: 'settings.sources.title', icon: 'sources', min: 'advanced' },
-  { id: 'playback', label: 'settings.playback.title', icon: 'play', min: 'advanced' },
-  { id: 'addons', label: 'settings.addons.title', icon: 'addons', min: 'advanced' },
-  { id: 'account', label: 'settings.account.title', icon: 'link', min: 'standard' },
-  { id: 'diagnostics', label: 'settings.diagnostics.title', icon: 'alert', min: 'advanced' },
-  { id: 'storage', label: 'settings.storage.title', icon: 'library', min: 'advanced' },
-  { id: 'security', label: 'settings.security.title', icon: 'settings', min: 'advanced' },
-  { id: 'developer', label: 'settings.developer.title', icon: 'remote', min: 'expert' },
+  { id: 'language', label: 'settings.language.title', icon: 'discover', min: 'standard', group: 'playback' },
+  { id: 'subtitles', label: 'settings.subtitles.title', icon: 'subtitles', min: 'standard', group: 'playback' },
+  { id: 'display', label: 'settings.display.title', icon: 'sparkle', min: 'standard', group: 'appearance' },
+  { id: 'experience', label: 'settings.experience.title', icon: 'user', min: 'standard', group: 'application' },
+  { id: 'about', label: 'settings.about.title', icon: 'info', min: 'standard', group: 'application' },
+  { id: 'sources', label: 'settings.sources.title', icon: 'sources', min: 'advanced', group: 'advanced' },
+  { id: 'playback', label: 'settings.playback.title', icon: 'play', min: 'advanced', group: 'advanced' },
+  { id: 'addons', label: 'settings.addons.title', icon: 'addons', min: 'advanced', group: 'advanced' },
+  { id: 'account', label: 'settings.account.title', icon: 'link', min: 'standard', group: 'account' },
+  { id: 'diagnostics', label: 'settings.diagnostics.title', icon: 'alert', min: 'advanced', group: 'advanced' },
+  { id: 'storage', label: 'settings.storage.title', icon: 'library', min: 'advanced', group: 'advanced' },
+  { id: 'security', label: 'settings.security.title', icon: 'settings', min: 'advanced', group: 'advanced' },
+  { id: 'developer', label: 'settings.developer.title', icon: 'remote', min: 'expert', group: 'expert' },
 ];
 
 function Group({ title, children, description }: { title: string; description?: ReactNode; children: ReactNode }) {
@@ -91,7 +102,7 @@ function LanguageSection() {
   const { t, locale } = useT();
   const audio = preferencesStore.use((s) => s.audio.language);
   const audioDescription = preferencesStore.use((s) => s.audio.description);
-  const subs = preferencesStore.use((s) => s.subtitles.language);
+  const subs = preferencesStore.use((s) => s.subtitles);
   return (
     <>
       <Group title={t('settings.language.app')} description={t('settings.language.appHint')}>
@@ -103,8 +114,7 @@ function LanguageSection() {
           label={t('settings.language.audio')}
           value={audio}
           options={[
-            { value: 'en', label: t('lang.english') },
-            { value: 'el', label: t('lang.greek') },
+            ...AUDIO_LANGUAGES.map((code) => ({ value: code, label: languageName(code, locale) ?? code })),
             { value: 'auto', label: t('settings.language.original') },
           ]}
           onChange={(v) => setPreference('audio', { language: v })}
@@ -117,18 +127,8 @@ function LanguageSection() {
         />
       </Group>
       <Group title={t('settings.language.subtitles')} description={t('settings.language.subtitlesHint')}>
-        <Choice<SubtitlePref>
-          rowId="pref-subs"
-          label={t('settings.language.subtitles')}
-          value={subs}
-          options={[
-            { value: 'auto', label: t('settings.language.auto') },
-            { value: 'el', label: t('lang.greek') },
-            { value: 'en', label: t('lang.english') },
-            { value: 'off', label: t('settings.language.off') },
-          ]}
-          onChange={(v) => setPreference('subtitles', { language: v })}
-        />
+        <Toggle checked={subs.language !== 'off'} label={t('settings.language.subtitlesOn')} navId="pref-subs" onChange={(v) => setPreference('subtitles', { language: v ? 'auto' : 'off' })} />
+        {subs.language !== 'off' ? <SubtitleLanguages navPrefix="settings" value={subs.languages} onChange={(languages) => setPreference('subtitles', { languages })} /> : null}
       </Group>
     </>
   );
@@ -305,13 +305,35 @@ function ExperienceSection() {
   );
 }
 
+/**
+ * The About logo. In the Android TV app it is also the discreet way into the administrator
+ * menu (Launcher Mode): five presses of OK within a few seconds. Elsewhere it is just the logo.
+ */
+function SecretLogo() {
+  const presses = useRef<number[]>([]);
+  if (!launcherAvailable()) return <LumioLogo size="2.5rem" />;
+  const press = () => {
+    const now = Date.now();
+    presses.current = [...presses.current.filter((t) => now - t < 4000), now];
+    if (presses.current.length >= 5) {
+      presses.current = [];
+      navigate(paths.admin());
+    }
+  };
+  return (
+    <button type="button" className="about__logo-button" data-nav="" data-nav-id="settings:about-logo" aria-label="LUMIO" onClick={press}>
+      <LumioLogo size="2.5rem" />
+    </button>
+  );
+}
+
 function AboutSection() {
   const { t } = useT();
   const [introIssue] = useState(introProblem);
   return (
     <Group title={t('settings.about.title')}>
       <div className="about">
-        <LumioLogo size="2.5rem" />
+        <SecretLogo />
         <p className="about__tagline">{t('brand.tagline')}</p>
         <dl className="about__facts">
           <dt>{t('settings.about.version')}</dt>
@@ -522,6 +544,7 @@ function AccountSection() {
           ) : null}
         </div>
       )}
+      {linked ? <ServicesPanel mode="settings" /> : null}
     </Group>
   );
 }
@@ -698,10 +721,13 @@ export function SettingsScreen({ section }: { section?: string }) {
   const level = experienceStore.use((s) => s.level);
   const visible = SECTIONS.filter((s) => levelAtLeast(level, s.min));
   const current = visible.some((s) => s.id === section) ? section! : 'language';
-  const groups: { title?: MessageKey; items: SectionDef[] }[] = [
-    { items: visible.filter((s) => s.min === 'standard') },
-    { title: 'settings.group.advanced', items: visible.filter((s) => s.min === 'advanced') },
-    { title: 'settings.group.expert', items: visible.filter((s) => s.min === 'expert') },
+  const groups: { title: MessageKey; items: SectionDef[] }[] = [
+    { title: 'settings.group.account', items: visible.filter((s) => s.group === 'account') },
+    { title: 'settings.group.playback', items: visible.filter((s) => s.group === 'playback') },
+    { title: 'settings.group.appearance', items: visible.filter((s) => s.group === 'appearance') },
+    { title: 'settings.group.application', items: visible.filter((s) => s.group === 'application') },
+    { title: 'settings.group.advanced', items: visible.filter((s) => s.group === 'advanced') },
+    { title: 'settings.group.expert', items: visible.filter((s) => s.group === 'expert') },
   ];
   return (
     <Screen title={t('nav.settings')} className="screen--settings">

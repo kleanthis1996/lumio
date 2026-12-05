@@ -133,6 +133,62 @@ export async function pollLinkCode(code: string, { signal, transport = defaultTr
   return authKey ? importWithAuthKey(transport, authKey, '', signal) : null;
 }
 
+/* ------------------------------------------------------------------ creating an account */
+
+export const PASSWORD_MIN = 8;
+const EMAIL = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
+
+export type RegistrationProblem = 'email' | 'password-short' | 'password-weak' | 'mismatch' | 'terms';
+
+export interface Registration {
+  email: string;
+  password: string;
+  confirm: string;
+  /** The user accepted the account provider's Terms of Service and Privacy Policy (and LUMIO's). */
+  accepted: boolean;
+}
+
+export const isEmail = (v: string) => v.length <= 254 && EMAIL.test(v.trim());
+
+/**
+ * Problems with a sign-up form, in display order; empty when it can be sent. Stremio's own app
+ * only requires a non-empty password; LUMIO asks for at least 8 characters with a letter and a digit.
+ */
+export function validateRegistration(r: Registration): RegistrationProblem[] {
+  const out: RegistrationProblem[] = [];
+  if (!isEmail(r.email)) out.push('email');
+  if (r.password.length < PASSWORD_MIN) out.push('password-short');
+  else if (!/[A-Za-zΑ-Ωα-ωά-ώ]/.test(r.password) || !/\d/.test(r.password)) out.push('password-weak');
+  if (r.password !== r.confirm) out.push('mismatch');
+  if (!r.accepted) out.push('terms');
+  return out;
+}
+
+/**
+ * Creates the account (Stremio identity, LUMIO-branded screen), then does what signing in does:
+ * reads its add-ons, signs in to the LUMIO cloud and revokes the session. The password exists only
+ * inside this call. Consent is recorded by the provider with `from: "lumio"`; marketing is never
+ * opted in by LUMIO.
+ */
+export async function createAccount(r: Registration, { signal, transport = defaultTransport() }: { signal?: AbortSignal; transport?: ApiTransport } = {}): Promise<ImportResult> {
+  if (validateRegistration(r).length) throw new StremioApiError('rejected', 'Invalid registration form');
+  const email = r.email.trim();
+  const res = await callStremio(transport, 'register', { type: 'Register', email, password: r.password, gdpr_consent: { tos: true, privacy: true, marketing: false, from: 'lumio' } }, signal);
+  const authKey = isRecord(res) && typeof res.authKey === 'string' && res.authKey ? res.authKey : null;
+  if (!authKey) throw new StremioApiError('service', 'No session after sign-up');
+  return importWithAuthKey(transport, authKey, email, signal);
+}
+
+/** The account provider's password-reset page (the one Stremio's own web app opens). */
+export function passwordResetUrl(email: string): string {
+  const e = email.trim();
+  return `https://www.strem.io/reset-password/${isEmail(e) ? encodeURIComponent(e).replace(/%40/g, '@') : ''}`;
+}
+
+/** Terms the user accepts when creating an account (the provider's own pages). */
+export const PROVIDER_TERMS_URL = 'https://www.stremio.com/tos';
+export const PROVIDER_PRIVACY_URL = 'https://www.stremio.com/privacy';
+
 export async function importAddonCollection(
   credentials: { email: string; password: string },
   { signal, transport = defaultTransport() }: { signal?: AbortSignal; transport?: ApiTransport } = {},

@@ -1,4 +1,5 @@
 import type { AudioPref, SubtitlePref } from '../playback/tracks';
+import { DEFAULT_SUBTITLE_LANGUAGES, isSupportedLanguage, normalizeLanguages } from '../playback/subtitles/preferences';
 import { createStore, is } from './createStore';
 
 export type Resolution = 2160 | 1080 | 720 | 480;
@@ -21,13 +22,17 @@ export interface Preferences {
     manualSourceSelection: boolean;
   };
   subtitles: {
+    /** 'off' = subtitles disabled; 'auto' = use `languages`. ('el' / 'en' from older versions or the iPad app become the first language.) */
     language: SubtitlePref;
+    /** Subtitle languages to look for, best first (ISO 639-1). See src/playback/subtitles/preferences.ts. */
+    languages: string[];
     size: SubtitleSize;
     background: boolean;
     /** Distance of the subtitles from the bottom edge (see SUBTITLE_BOTTOM). */
     position: SubtitlePosition;
   };
   audio: {
+    /** Preferred audio language (ISO 639-1), or 'auto' for the film's original. */
     language: AudioPref;
     /** Accessibility: prefer audio-description tracks when a film has one. */
     description: boolean;
@@ -47,7 +52,7 @@ export interface Preferences {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   playback: { maxResolution: 2160, preferHdr: true, autoplayNextEpisode: true, hideNotWebReady: true, maxAttempts: 3, manualSourceSelection: false },
-  subtitles: { language: 'auto', size: 'large', background: true, position: 'standard' },
+  subtitles: { language: 'auto', languages: [...DEFAULT_SUBTITLE_LANGUAGES], size: 'large', background: true, position: 'standard' },
   // English first: the most widely available audio track; Greek or "Original" can be chosen.
   audio: { language: 'en', description: false },
   appearance: { reduceMotion: false, textSize: 'standard', tvPreview: 'responsive', showRemoteOverlay: __DEV__, startupAnimation: 'full', startupSound: true, trailers: 'sound' },
@@ -77,8 +82,17 @@ export function restorePreferences(raw: unknown, version: number): Preferences |
   merged.playback.maxResolution = oneOf(merged.playback.maxResolution, [2160, 1080, 720, 480], 2160);
   merged.playback.maxAttempts = Math.min(6, Math.max(1, Math.round(merged.playback.maxAttempts)));
   merged.subtitles.language = oneOf(merged.subtitles.language, ['auto', 'el', 'en', 'off'], 'auto');
+  // v5: one ordered list of subtitle languages. A single language chosen before (or by the iPad
+  // app, which still stores one) becomes the first choice of the list.
+  const rawSubs = is.record(raw.subtitles) ? raw.subtitles : {};
+  merged.subtitles.languages = Array.isArray(rawSubs.languages) ? normalizeLanguages(rawSubs.languages) : [...DEFAULT_SUBTITLE_LANGUAGES];
+  if (merged.subtitles.language === 'el' || merged.subtitles.language === 'en') {
+    const first = merged.subtitles.language;
+    merged.subtitles.languages = [first, ...merged.subtitles.languages.filter((l) => l !== first)];
+    merged.subtitles.language = 'auto';
+  }
   merged.subtitles.size = oneOf(merged.subtitles.size, ['small', 'medium', 'large'], 'large');
-  merged.audio.language = oneOf(merged.audio.language, ['auto', 'el', 'en'], 'en');
+  if (merged.audio.language !== 'auto' && !isSupportedLanguage(merged.audio.language)) merged.audio.language = 'en';
   // v3: English became the default audio language. Earlier versions stored the old default
   // ("auto") for everyone who never chose; those move to English. Greek/English choices stay.
   if (version < 3 && merged.audio.language === 'auto') merged.audio.language = 'en';
@@ -95,7 +109,7 @@ export function restorePreferences(raw: unknown, version: number): Preferences |
 export const preferencesStore = createStore<Preferences>(DEFAULT_PREFERENCES, {
   persist: {
     key: 'preferences',
-    version: 4,
+    version: 5,
     pick: (s) => s,
     restore: restorePreferences,
   },

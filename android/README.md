@@ -52,3 +52,7 @@ frees resources; a killed WebView renderer restarts the Activity; JankStats coun
 run with `./gradlew :benchmark:connectedBenchmarkAndroidTest`. Not yet built or run.
 
 See `../docs/ANDROID_TV.md` for the device checklist.
+
+## Launcher Mode
+
+LUMIO can be the device's home screen (optional, off by default). See [docs/LUMIO_LAUNCHER_MODE.md](../docs/LUMIO_LAUNCHER_MODE.md) and [docs/LUMIO_DEVICE_COMPATIBILITY.md](../docs/LUMIO_DEVICE_COMPATIBILITY.md).

@@ -13,7 +13,8 @@ export interface InstalledAddon {
   transportUrl: string;
   manifest: Manifest;
   enabled: boolean;
-  origin: 'demo' | 'user';
+  /** user: the user's own (account or chosen); lumio: a mandatory LUMIO service (services/serviceManager). */
+  origin: 'demo' | 'user' | 'lumio';
   installedAt: number;
   status: 'ok' | 'checking' | 'error';
   lastError?: string;
@@ -49,7 +50,7 @@ export const addonStore = createStore<AddonState>(
             transportUrl: item.transportUrl,
             manifest: v.manifest,
             enabled: item.enabled !== false,
-            origin: item.origin === 'demo' ? 'demo' : 'user',
+            origin: item.origin === 'demo' ? 'demo' : item.origin === 'lumio' ? 'lumio' : 'user',
             installedAt: is.number(item.installedAt) ? item.installedAt : Date.now(),
             status: 'ok',
           });
@@ -71,7 +72,27 @@ function patch(transportUrl: string, changes: Partial<InstalledAddon>) {
   update((list) => list.map((a) => (a.transportUrl === transportUrl ? { ...a, ...changes } : a)));
 }
 
-function installUnchecked(transportUrl: string, manifest: Manifest, origin: 'demo' | 'user') {
+/** Mandatory LUMIO services (registered by services/serviceManager) cannot be removed or turned off. */
+let isProtected: (a: InstalledAddon) => boolean = () => false;
+export function setAddonProtection(check: (a: InstalledAddon) => boolean) {
+  isProtected = check;
+}
+
+export class MandatoryServiceError extends Error {
+  constructor(name: string) {
+    super(`${name} is required by LUMIO and cannot be removed or turned off`);
+    this.name = 'MandatoryServiceError';
+  }
+}
+
+function guardMandatory(transportUrl: string) {
+  const a = addonStore.getState().installed.find((x) => x.transportUrl === transportUrl);
+  if (a && isProtected(a)) throw new MandatoryServiceError(a.manifest.name);
+}
+
+export const isMandatoryAddon = (a: InstalledAddon) => isProtected(a);
+
+function installUnchecked(transportUrl: string, manifest: Manifest, origin: InstalledAddon['origin']) {
     const existing = addonStore.getState().installed.find((a) => a.transportUrl === transportUrl || (a.manifest.id === manifest.id && a.origin === origin && origin === 'demo'));
     if (existing) {
       patch(existing.transportUrl, { manifest, enabled: true, status: 'ok', lastError: undefined });
@@ -94,11 +115,13 @@ export const addonActions = {
 
   remove(transportUrl: string) {
     requireLevel('advanced');
+    guardMandatory(transportUrl);
     update((list) => list.filter((a) => a.transportUrl !== transportUrl));
   },
 
   setEnabled(transportUrl: string, enabled: boolean) {
     requireLevel('advanced');
+    if (!enabled) guardMandatory(transportUrl);
     patch(transportUrl, { enabled });
   },
 
@@ -148,9 +171,23 @@ export const addonActions = {
    */
   importFromAccount(addons: { transportUrl: string; manifest: Manifest }[]) {
     for (const a of addons) installUnchecked(a.transportUrl, a.manifest, 'user');
+    // The user's own copy of a LUMIO service (e.g. their configured SubSense) replaces LUMIO's
+    // copy: never two of the same add-on. The service manager then counts the user's copy.
+    const ids = new Set(addons.map((a) => a.manifest.id));
+    update((list) => list.filter((x) => !(x.origin === 'lumio' && ids.has(x.manifest.id) && !addons.some((a) => a.transportUrl === x.transportUrl))));
     const demo = addonStore.getState().installed.find((a) => a.origin === 'demo');
     if (demo && addons.length) patch(demo.transportUrl, { enabled: false });
     return addons.length;
+  },
+
+  /** A mandatory LUMIO service, already verified by the service manager. Not user-triggered. */
+  addService(transportUrl: string, manifest: Manifest) {
+    installUnchecked(transportUrl, manifest, 'lumio');
+  },
+
+  /** A LUMIO service whose package URL changed: replaced in place (same position and on/off). */
+  replaceService(oldUrl: string, newUrl: string, manifest: Manifest) {
+    update((list) => list.map((a) => (a.transportUrl === oldUrl && a.origin === 'lumio' ? { ...a, transportUrl: newUrl, manifest, status: 'ok' } : a)));
   },
 
   /** Demo library chosen during setup ("Try with demo content"). */

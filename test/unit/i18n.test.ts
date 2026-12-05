@@ -14,7 +14,7 @@ describe('localization', () => {
   });
 
   it('every Greek message uses the same placeholders as English and is not left untranslated', () => {
-    const identicalAllowed = new Set(['nav.ai', 'ai.title', 'episode.short', 'player.seekValue', 'error.addon.http']);
+    const identicalAllowed = new Set(['admin.android', 'admin.android.wifi', 'admin.android.bluetooth', 'admin.ok', 'admin.device.android', 'admin.profile.google-tv', 'admin.profile.android-tv', 'admin.profile.xiaomi', 'admin.profile.nvidia', 'nav.ai', 'ai.title', 'episode.short', 'player.seekValue', 'error.addon.http']);
     for (const key of Object.keys(en) as (keyof typeof en)[]) {
       assert.deepEqual(placeholders(el[key]), placeholders(en[key]), `placeholders differ for ${key}`);
       assert.ok(el[key].trim().length > 0, `empty translation for ${key}`);

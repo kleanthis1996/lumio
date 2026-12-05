@@ -19,6 +19,7 @@ export type Route =
   | { name: 'addons' }
   | { name: 'settings'; section?: string }
   | { name: 'profiles' }
+  | { name: 'admin' }
   | { name: 'player'; type: string; id: string; videoId: string; source?: string; fresh?: boolean; at?: number };
 
 export function parsePath(path: string): Route {
@@ -57,6 +58,8 @@ export function parsePath(path: string): Route {
       return { name: 'addons' };
     case 'settings':
       return { name: 'settings', section: parts[1] };
+    case 'admin':
+      return { name: 'admin' };
     case 'play':
       return parts[1] && parts[2] ? { name: 'player', type: parts[1], id: parts[2], videoId: parts[3] ?? parts[2], source: q.get('source') ?? undefined, ...(q.get('fresh') === '1' ? { fresh: true } : {}), ...atParam(q.get('at')) } : { name: 'home' };
     default:
@@ -81,6 +84,8 @@ export const paths = {
   },
   diagnostics: () => '/diagnostics',
   profiles: () => '/profiles',
+  /** Launcher Mode administration (reached from Settings → About, then the owner's PIN). */
+  admin: () => '/admin',
   movies: () => '/movies',
   series: () => '/series',
   search: (q?: string) => (q ? `/search?q=${enc(q)}` : '/search'),

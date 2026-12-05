@@ -31,11 +31,12 @@ type DetailsTab = 'episodes' | 'about' | 'cast' | 'similar';
 function Facts({ meta, quality }: { meta: MetaDetail; quality: string | null }) {
   const { t } = useT();
   const isSeries = meta.videos.length > 0 && meta.type !== 'movie';
+  const advanced = experienceStore.use(selectIsAdvanced); // type and quality labels: Advanced only
   const seasons = isSeries ? seasonsOf(meta.videos).filter((s) => s > 0).length : 0;
   const typeName = meta.type === 'series' ? t('details.typeSeries') : meta.type === 'movie' ? t('details.typeFilm') : meta.type;
   return (
     <div className="details__facts">
-      <span className="fact">{typeName}</span>
+      {advanced ? <span className="fact">{typeName}</span> : null}
       {meta.releaseInfo ?? meta.year ? <span className="fact">{meta.releaseInfo ?? meta.year}</span> : null}
       {seasons > 0 ? <span className="fact">{seasons === 1 ? t('details.oneSeason') : t('details.seasonsCount', { n: seasons })}</span> : null}
       {!isSeries && meta.runtime ? <span className="fact">{meta.runtime.replace('min', t('common.minutesShort'))}</span> : null}
@@ -44,7 +45,7 @@ function Facts({ meta, quality }: { meta: MetaDetail; quality: string | null }) 
           <Icon name="star" size="0.95em" /> {meta.imdbRating.toFixed(1)}
         </span>
       ) : null}
-      {quality ? <span className="fact">{quality}</span> : null}
+      {advanced && quality ? <span className="fact">{quality}</span> : null}
       {isDemoAddonId(meta.sourceAddonId) ? <span className="fact fact--demo">{t('demo.title')}</span> : null}
     </div>
   );
@@ -163,10 +164,10 @@ function About({ meta }: { meta: MetaDetail }) {
   if (meta.country) rows.push([t('details.country'), meta.country]);
   if (meta.awards) rows.push([t('details.awards'), meta.awards]);
   return (
-    <section className="about">
-      {meta.description ? <p className="about__text">{meta.description}</p> : null}
+    <section className="title-about">
+      {meta.description ? <p className="title-about__text">{meta.description}</p> : null}
       {rows.length ? (
-        <dl className="about__facts">
+        <dl className="title-about__facts">
           {rows.map(([k, v]) => (
             <div key={k}>
               <dt>{k}</dt>
@@ -181,7 +182,7 @@ function About({ meta }: { meta: MetaDetail }) {
 
 function CastList({ meta }: { meta: MetaDetail }) {
   const { t } = useT();
-  if (!meta.cast.length) return <p className="about__text">{t('details.noCast')}</p>;
+  if (!meta.cast.length) return <p className="title-about__text">{t('details.noCast')}</p>;
   return (
     <ul className="cast-list">
       {meta.cast.slice(0, 18).map((name) => (
@@ -211,7 +212,7 @@ function Similar({ meta }: { meta: MetaDetail }) {
   const genre = ref ? meta.genres.find((g) => genreOptions(ref.catalog).includes(g)) : undefined;
   const { data, status, error, refetch } = useCatalogRow(ref, genre ? { genre } : {});
   const items = (data ?? []).filter((m) => m.id !== meta.id);
-  if (!ref) return <p className="about__text">{tr.t('details.noSimilar')}</p>;
+  if (!ref) return <p className="title-about__text">{tr.t('details.noSimilar')}</p>;
   const rowStatus = status === 'success' ? (items.length ? 'success' : 'empty') : status === 'error' ? 'error' : 'loading';
   return (
     <Row rowId="similar" title={genre ? tr.t('details.moreGenre', { genre: genreLabel(genre, tr) }) : tr.t('details.moreLikeThis')} status={rowStatus} error={error} onRetry={refetch}>
@@ -234,6 +235,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const progress = libraryStore.use((s) => s.progress);
   const watched = libraryStore.use((s) => s.watched);
   const [showSources, setShowSources] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [trailer, setTrailer] = useState<string | null>(null);
   const [tab, setTab] = useState<DetailsTab | null>(null);
   // Tabs already opened stay built (just hidden), so moving between them is instant.
@@ -250,6 +252,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
 
   useEffect(() => {
     setShowSources(false);
+    setMoreOpen(false);
     setTab(null);
     setOpened([]);
   }, [id]);
@@ -283,7 +286,9 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
   const m = meta.data;
   const isSeries = m.videos.length > 0 && m.type !== 'movie';
   const resumeProgress = target.resumeAt ? progress[target.videoId] : undefined;
-  const tabs: DetailsTab[] = isSeries ? ['episodes', 'about', 'cast', 'similar'] : ['similar', 'about', 'cast'];
+  const hasStartOver = !!(resumeProgress || target.verb === 'resume');
+  const hasMore = hasStartOver || advanced;
+  const tabs: DetailsTab[] = isSeries ? ['episodes', 'about', 'similar'] : ['similar', 'about']; // Cast is shown under About
   const current = tab ?? tabs[0];
   const built = opened.includes(current) ? opened : [...opened, current];
   const pick = (k: DetailsTab) => {
@@ -310,7 +315,7 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
           <Facts meta={m} quality={quality} />
           {m.genres.length ? (
             <div className="details__genres">
-              {m.genres.slice(0, 4).map((g) => (
+              {m.genres.slice(0, 3).map((g) => (
                 <span key={g} className="genre-pill">
                   {genreLabel(g, tr)}
                 </span>
@@ -350,10 +355,21 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
                 {t('details.trailer')}
               </Button>
             ) : null}
-            {resumeProgress || target.verb === 'resume' ? (
-              <Button size="lg" variant="ghost" className="btn--outline" icon="restart" iconOnly label={t('action.startOver')} navId={`details:start-over:${m.id}`} onClick={() => navigate(paths.playerFresh(m.type, m.id, target.videoId))} />
+            {hasMore ? (
+              <Button size="lg" variant="ghost" className="btn--outline" pressed={moreOpen} navId={`details:more:${m.id}`} onClick={() => setMoreOpen((o) => !o)}>
+                {t('action.more')}
+              </Button>
             ) : null}
-            {advanced ? <Button size="lg" variant="ghost" className="btn--outline" icon="sources" iconOnly label={t('sources.button')} navId={`details:sources:${m.id}`} onClick={() => setShowSources(true)} /> : null}
+            {moreOpen && hasStartOver ? (
+              <Button size="lg" variant="ghost" className="btn--outline" icon="restart" navId={`details:start-over:${m.id}`} onClick={() => navigate(paths.playerFresh(m.type, m.id, target.videoId))}>
+                {t('action.startOver')}
+              </Button>
+            ) : null}
+            {moreOpen && advanced ? (
+              <Button size="lg" variant="ghost" className="btn--outline" icon="sources" navId={`details:sources:${m.id}`} onClick={() => setShowSources(true)}>
+                {t('sources.button')}
+              </Button>
+            ) : null}
           </div>
           {streams.status === 'success' && streams.data && !streams.data.ranked.some((r) => r.eligibility.eligible) ? (
             <p className="notice notice--warn">
@@ -387,7 +403,21 @@ export function DetailsScreen({ type, id }: { type: string; id: string }) {
               .filter((k) => built.includes(k))
               .map((k) => (
                 <div key={k} hidden={k !== current}>
-                  {k === 'episodes' ? <Episodes meta={m} /> : k === 'about' ? <About meta={m} /> : k === 'cast' ? <CastList meta={m} /> : <Similar meta={m} />}
+                  {k === 'episodes' ? (
+                    <Episodes meta={m} />
+                  ) : k === 'about' ? (
+                    <>
+                      <About meta={m} />
+                      {m.cast.length ? (
+                        <>
+                          <h3 className="details-cast__title">{t('details.cast')}</h3>
+                          <CastList meta={m} />
+                        </>
+                      ) : null}
+                    </>
+                  ) : (
+                    <Similar meta={m} />
+                  )}
                 </div>
               ))}
           </div>

@@ -7,7 +7,8 @@ import type { AudioRole, AudioTrack } from './types';
  * among what sources and addons actually declare.
  */
 
-export type AudioPref = 'auto' | 'el' | 'en';
+/** 'auto' (the film's original) or an ISO 639-1 code. */
+export type AudioPref = string;
 export type SubtitlePref = 'auto' | 'el' | 'en' | 'off';
 
 /** Normalise ISO 639-2 / common codes to ISO 639-1 ('ell' → 'el'). */

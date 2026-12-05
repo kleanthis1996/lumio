@@ -12,6 +12,7 @@ import app.lumio.tv.DeviceProfile
 import app.lumio.tv.playback.LoadRequest
 import app.lumio.tv.playback.Media3Player
 import app.lumio.tv.playback.PlayerListener
+import app.lumio.tv.security.SecureStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -40,6 +41,20 @@ class LumioBridge(
 
     var voice: VoiceHost? = null
 
+    /** Launcher Mode host (MainActivity): see docs/LUMIO_LAUNCHER_MODE.md. */
+    interface LauncherHost {
+        /** Device report + Launcher Mode state, as JSON (DeviceCompatibilityManager). */
+        fun launcherStatus(): String
+        fun setLauncherMode(enabled: Boolean): Boolean
+        /** "home-settings", "chooser" or "none". */
+        fun chooseDefaultHome(): String
+        fun openOtherHome(): Boolean
+        fun openSettings(target: String): Boolean
+        fun restartApp()
+    }
+
+    var launcher: LauncherHost? = null
+
     /** Set by MainActivity: true only while the top frame is the bundled app origin. */
     @Volatile
     var trusted: Boolean = false
@@ -66,11 +81,23 @@ class LumioBridge(
         if (janky) jankyFrames++
     }
 
+    private val secure by lazy { SecureStore(web.context) }
+
+    /**
+     * Optional: small secrets (the LUMIO account session) in Android Keystore-backed storage
+     * instead of WebView storage. Names are short fixed keys; values are never logged.
+     */
+    @JavascriptInterface
+    fun secureGet(name: String): String? = if (trusted) secure.get(name) else null
+
+    @JavascriptInterface
+    fun secureSet(name: String, value: String?): Boolean = trusted && secure.set(name, value)
+
     /**
      * Optional in protocol v1: one request to the Stremio account API, made natively so the
      * WebView's CORS rules do not apply. Only the requests LUMIO uses are allowed (login,
-     * addonCollectionGet, logout on https://api.strem.io; the device-link create/read on
-     * https://link.stremio.com). The body (which contains the password for `login`) is never logged.
+     * register, addonCollectionGet, logout on https://api.strem.io; the device-link create/read on
+     * https://link.stremio.com). The body (which contains the password for `login` and `register`) is never logged.
      * The reply arrives as app event {"type":"api","requestId","status","body"}; status 0 = network error.
      */
     @JavascriptInterface
@@ -157,6 +184,42 @@ class LumioBridge(
         return true
     }
 
+    /*
+     * Launcher Mode (optional in protocol v1; absent on older hosts). The web layer only offers
+     * these in the administrator menu, after the owner's PIN. Results come back synchronously;
+     * actions that open other screens run on the main thread.
+     */
+    @JavascriptInterface
+    fun launcherStatus(): String = if (trusted) runOnMainBlocking { launcher?.launcherStatus() } ?: "{}" else "{}"
+
+    @JavascriptInterface
+    fun setLauncherMode(enabled: Boolean): Boolean = trusted && (runOnMainBlocking { launcher?.setLauncherMode(enabled) } ?: false)
+
+    @JavascriptInterface
+    fun chooseDefaultHome(): String = if (trusted) runOnMainBlocking { launcher?.chooseDefaultHome() } ?: "none" else "none"
+
+    @JavascriptInterface
+    fun openOtherHome(): Boolean = trusted && (runOnMainBlocking { launcher?.openOtherHome() } ?: false)
+
+    @JavascriptInterface
+    fun openSystemSettings(target: String): Boolean = trusted && target.length <= 20 && (runOnMainBlocking { launcher?.openSettings(target) } ?: false)
+
+    @JavascriptInterface
+    fun restartApp() = onMain { launcher?.restartApp() }
+
+    /** Runs on the main thread and waits (≤ 3 s) for the answer; null if it did not come. */
+    private fun <T> runOnMainBlocking(block: () -> T?): T? {
+        if (Looper.myLooper() == Looper.getMainLooper()) return runCatching(block).getOrNull()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: T? = null
+        main.post {
+            result = runCatching(block).getOrNull()
+            latch.countDown()
+        }
+        latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        return result
+    }
+
     @JavascriptInterface
     fun getFrameStats(): String = if (trusted) JSONObject().put("frames", frames).put("janky", jankyFrames).toString() else "{}"
 
@@ -241,7 +304,7 @@ class LumioBridge(
 
     companion object {
         const val PROTOCOL_VERSION = 1
-        private val STREMIO_POST_METHODS = setOf("login", "addonCollectionGet", "logout")
+        private val STREMIO_POST_METHODS = setOf("login", "register", "addonCollectionGet", "logout")
         private val LINK_CODE = Regex("^[A-Za-z0-9_-]{1,32}$")
 
         /**

@@ -8,6 +8,8 @@ import { useBackHandler } from '../../hooks/useNav';
 import { useActiveAddons, useMeta } from '../../hooks/useCatalog';
 import { languageLabel, useT } from '../../i18n';
 import { fetchSubtitles } from '../../integrations/stremio/subtitles/subtitles';
+import { subtitleAddons } from '../../services/subSenseSubtitleService';
+import { chooseSubtitleLanguage, preferFirst, subtitleOrder } from '../../playback/subtitles/preferences';
 import { expectedContent } from '../../playback/content';
 import { shortHash } from '../../utils/hash';
 import type { Cue } from '../../playback/subtitles/cues';
@@ -17,7 +19,7 @@ import type { MetaDetail, Subtitle, Video } from '../../integrations/stremio/typ
 import type { AudioTrack } from '../../playback/types';
 import { focusManager } from '../../navigation/focusManager';
 import { remoteKey } from '../../platform/platform';
-import { audioCodecName, audioLanguageOrder, audioRoleOf, unplayableMainTrack, chooseAudioTrack, isRegularAudio, playingTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1, wantedSubtitleLanguage } from '../../playback/tracks';
+import { audioCodecName, audioLanguageOrder, audioRoleOf, unplayableMainTrack, chooseAudioTrack, isRegularAudio, playingTrack, pickSubtitle, preferredAudioLanguage, subtitleMenu, toIso1 } from '../../playback/tracks';
 import { useResource } from '../../services/resource';
 import { experienceStore, selectIsAdvanced } from '../../stores/experience';
 import { libraryActions, libraryStore } from '../../stores/library';
@@ -113,7 +115,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
   const addons = useActiveAddons();
   const surface = useRef<HTMLDivElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
-  const [panel, setPanel] = useState<'none' | 'tracks' | 'sources'>('none');
+  const [panel, setPanel] = useState<'none' | 'tracks' | 'sources' | 'more'>('none');
   const [subtitle, setSubtitle] = useState<Subtitle | null>(null);
   const autoSubDone = useRef(false);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
@@ -216,10 +218,11 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
 
   // Subtitles: addon subtitles + those embedded in the chosen stream.
   const current = session.current?.candidate;
+  const subAddons = useMemo(() => subtitleAddons(addons), [addons]); // SubSense is the only subtitle provider
   const addonSubs = useResource<Subtitle[]>(
-    session.phase === 'active' ? `subs:${meta.type}|${videoId}|${current?.id ?? ''}|${addons.map((a) => a.manifest.id).join(',')}` : null,
+    session.phase === 'active' ? `subs:${meta.type}|${videoId}|${current?.id ?? ''}|${subAddons.map((a) => a.manifest.id).join(',')}` : null,
     // Hash, exact size and file name let subtitle addons return lines made for this very release.
-    (signal) => fetchSubtitles(addons, meta.type, videoId, { videoHash: current?.videoHash, videoSize: current?.videoSize ?? current?.quality.sizeBytes ?? undefined, filename: current?.filename }, { signal }),
+    (signal) => fetchSubtitles(subAddons, meta.type, videoId, { videoHash: current?.videoHash, videoSize: current?.videoSize ?? current?.quality.sizeBytes ?? undefined, filename: current?.filename }, { signal }),
   );
   const subtitles = useMemo<Subtitle[]>(() => {
     const embedded = (current?.embeddedSubtitles ?? []).map((s) => ({ ...s, addonId: current!.addonId, addonName: current!.addonName }));
@@ -232,7 +235,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
   const subtitleOptions = useMemo(
     () =>
       subtitleMenu(subtitles, {
-        preferred: wantedSubtitleLanguage(subPrefs.language === 'off' ? 'auto' : subPrefs.language, tr.locale, current?.quality.languages ?? []),
+        preferred: chooseSubtitleLanguage(subPrefs.languages, subtitles).wanted ?? subPrefs.languages[0] ?? null,
         appLocale: tr.locale,
         embeddedUrls,
         inVideo: t('player.subtitleInVideo'),
@@ -253,15 +256,16 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
   // Automatic subtitle choice from the preference — at start, and again whenever the preference
   // changes (Settings or the player panel), never silently another language. A pick from the
   // list sets the preference too; that pick is kept as it is.
-  const appliedSubPref = useRef(subPrefs.language);
+  const subPrefKey = `${subPrefs.language}|${subPrefs.languages.join(',')}`;
+  const appliedSubPref = useRef(subPrefKey);
   const subPickedByHand = useRef(false);
   useEffect(() => {
-    if (appliedSubPref.current !== subPrefs.language) {
-      appliedSubPref.current = subPrefs.language;
+    if (appliedSubPref.current !== subPrefKey) {
+      appliedSubPref.current = subPrefKey;
       if (subPickedByHand.current) subPickedByHand.current = false;
       else autoSubDone.current = false;
     }
-  }, [subPrefs.language]);
+  }, [subPrefKey]);
   // Smart choice, in the background once the video is playing: rank every subtitle in the wanted
   // language (this stream's own first, then those named like this release), download a few,
   // check their timing against the video and take the first that fits — corrected for the
@@ -301,9 +305,13 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
   const pickSubtitleLanguage = (lang: string) => {
     setPanel('none');
     setSubOffset(0);
-    if ((lang === 'el' || lang === 'en') && lang !== subPrefs.language) {
-      subPickedByHand.current = true;
-      setPreference('subtitles', { language: lang });
+    // Remembered: the language picked by hand becomes the first choice for the next videos.
+    if (subPrefs.language === 'off' || subPrefs.languages[0] !== toIso1(lang)) {
+      const next = preferFirst(subPrefs.languages, lang);
+      if (next !== subPrefs.languages || subPrefs.language === 'off') {
+        subPickedByHand.current = true;
+        setPreference('subtitles', { language: 'auto', languages: next });
+      }
     }
     if (state.simulated) {
       setSubtitle(pickSubtitle(subtitles, lang).subtitle);
@@ -319,9 +327,17 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
       setSubtitle(null);
       return;
     }
-    // After a change of source, keep the language that was showing.
-    const wanted = keepSubLang.current ?? wantedSubtitleLanguage(subPrefs.language, tr.locale, current?.quality.languages ?? []);
+    // After a change of source, keep the language that was showing. Otherwise the viewer's first
+    // language this video really has subtitles in (Greek, else English… in their order).
+    const order = subtitleOrder(subPrefs, current?.quality.languages ?? []);
+    const choice = chooseSubtitleLanguage(order, subtitles);
+    const wanted = keepSubLang.current ?? choice.wanted;
     keepSubLang.current = null;
+    if (!wanted && choice.status === 'unavailable') {
+      setSubtitle(null);
+      toast(t('player.subtitlesUnavailable', { language: languageLabel(order[0], tr) }));
+      return;
+    }
     if (state.simulated) {
       // Demo: nothing to download; the simulated cue shows which subtitle would be used.
       const choice = pickSubtitle(subtitles, wanted);
@@ -344,7 +360,7 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
       return;
     }
     void discover(wanted, 'auto');
-  }, [session.phase, addonSubs.isLoading, subtitles, subPrefs.language, tr, t, current, state.simulated, durationKnown, discover]);
+  }, [session.phase, addonSubs.isLoading, subtitles, subPrefs, tr, t, current, state.simulated, durationKnown, discover]);
   // Another source (Smart Play recovery or a lighter version): subtitles are timed per release,
   // so the choice is made again for the new one, in the same language.
   const keepSubLang = useRef<string | null>(null);
@@ -768,23 +784,14 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
               <Button icon="subtitles" navId="player:tracks" pressed={!!subtitle} onClick={() => setPanel('tracks')}>
                 {t('player.subtitlesAudio')}
               </Button>
-              <Button icon="restart" navId="player:start-over" onClick={() => navigate(paths.playerFresh(meta.type, meta.id, videoId), { replace: true })}>
-                {t('action.startOver')}
-              </Button>
               {next ? (
                 <Button icon="next" navId="player:next" onClick={playNext}>
                   {t('player.nextEpisode')}
                 </Button>
               ) : null}
-              {advanced ? (
-                <>
-                  <Button iconOnly icon={state.muted || state.volume === 0 ? 'volumeOff' : 'volume'} label={state.muted ? t('player.unmute') : t('player.mute')} navId="player:mute" onClick={() => engine.setMuted(!state.muted)} />
-                  <Button icon="sources" navId="player:sources" onClick={() => setPanel('sources')}>
-                    {t('sources.button')}
-                  </Button>
-                </>
-              ) : null}
-              <Button iconOnly icon="fullscreen" label={t('player.fullscreen')} navId="player:fullscreen" onClick={toggleFullscreen} />
+              <Button navId="player:more" onClick={() => setPanel('more')}>
+                {t('action.more')}
+              </Button>
             </div>
           </div>
         </div>
@@ -1005,6 +1012,42 @@ function Player({ meta, requestedVideoId, forcedSource, fresh, at }: { meta: Met
         </Modal>
       ) : null}
 
+      {panel === 'more' ? (
+        <Modal title={t('action.more')} onClose={() => setPanel('none')}>
+          <div className="modal__actions" data-nav-row="player-more">
+            <Button icon="restart" autoFocus navId="player:start-over" onClick={() => navigate(paths.playerFresh(meta.type, meta.id, videoId), { replace: true })}>
+              {t('action.startOver')}
+            </Button>
+            {advanced ? (
+              <>
+                <Button
+                  icon={state.muted || state.volume === 0 ? 'volumeOff' : 'volume'}
+                  navId="player:mute"
+                  onClick={() => {
+                    engine.setMuted(!state.muted);
+                    setPanel('none');
+                  }}
+                >
+                  {state.muted ? t('player.unmute') : t('player.mute')}
+                </Button>
+                <Button icon="sources" navId="player:sources" onClick={() => setPanel('sources')}>
+                  {t('sources.button')}
+                </Button>
+              </>
+            ) : null}
+            <Button
+              icon="fullscreen"
+              navId="player:fullscreen"
+              onClick={() => {
+                setPanel('none');
+                toggleFullscreen();
+              }}
+            >
+              {t('player.fullscreen')}
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
       {panel === 'sources' && advanced ? (
         <Modal title={t('sources.title')} wide onClose={() => setPanel('none')}>
           <SourcesList

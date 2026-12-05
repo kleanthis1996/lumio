@@ -21,6 +21,12 @@ import { perfActions, perfStore } from '../stores/performance';
 import { chooseIntro, StartupIntro, type IntroMode } from '../brand/StartupIntro';
 import { preferencesStore } from '../stores/preferences';
 import { ProfilesScreen } from '../features/profiles/ProfilesScreen';
+import { AdminScreen } from '../features/admin/AdminScreen';
+import { onNativeAppEvent } from '../integrations/native/appEvents';
+import { endAdminSession } from '../launcher/adminPin';
+import { needsSync, syncDefaultServices } from '../services/serviceManager';
+import { addonStore } from '../stores/addons';
+import { resourceCache } from '../services/resource';
 import { setStremioSessionHook } from '../integrations/stremio/account/account';
 import { cloudEnabled, cloudSignInWithStremio, cloudStore, startCloudSync } from '../stores/cloud';
 
@@ -87,6 +93,8 @@ function renderScreen(route: Route) {
       return <AddonsScreen />;
     case 'settings':
       return <SettingsScreen section={route.section} />;
+    case 'admin':
+      return <AdminScreen />;
     default:
       return <HomeScreen />;
   }
@@ -178,6 +186,27 @@ export function App() {
     if (booted && (!onboarded || !chosenLanguage) && route.name !== 'onboarding') navigate(paths.onboarding(), { replace: true });
     if (booted && onboarded && chosenLanguage && route.name === 'onboarding') navigate(paths.home(), { replace: true });
   }, [booted, onboarded, chosenLanguage, route.name]);
+
+  // LUMIO's mandatory services (src/config/LUMIO_DEFAULT_SERVICES.json): on every start, for
+  // anyone set up with their own account, until they are in place and the package is current.
+  useEffect(() => {
+    if (!booted || !onboarded) return;
+    if (!addonStore.getState().installed.some((a) => a.origin !== 'demo') || !needsSync()) return;
+    const before = addonStore.getState().installed.length;
+    void syncDefaultServices().then(() => {
+      if (addonStore.getState().installed.length !== before) resourceCache.invalidate();
+    });
+  }, [booted, onboarded]);
+
+  // Launcher Mode: HOME pressed while LUMIO is the home screen → LUMIO's own Home page.
+  useEffect(
+    () =>
+      onNativeAppEvent('home', () => {
+        endAdminSession();
+        if (routerStore.getState().route.name !== 'home') navigate(paths.home());
+      }),
+    [],
+  );
 
   // Focus restoration: returning via Back restores the previously focused item.
   useEffect(() => {

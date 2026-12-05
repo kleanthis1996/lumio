@@ -32,6 +32,17 @@ interface CloudState {
   lastError: string | null;
 }
 
+/**
+ * Where the session lives: on Android TV in Keystore-backed storage (LumioNative.secureGet/Set);
+ * elsewhere (webOS, browsers) in the app's own storage — webOS offers apps no secure store.
+ */
+type SecureHost = { secureGet: (name: string) => string | null; secureSet: (name: string, value: string | null) => boolean };
+function secureHost(): SecureHost | null {
+  const h = (globalThis as { LumioNative?: Partial<SecureHost> }).LumioNative;
+  return h && typeof h.secureGet === 'function' && typeof h.secureSet === 'function' ? (h as SecureHost) : null;
+}
+export const sessionStorageKind = (): 'keystore' | 'app-storage' => (secureHost() ? 'keystore' : 'app-storage');
+
 const validSession = (v: unknown): CloudSession | null =>
   is.record(v) && is.string(v.access_token) && is.string(v.refresh_token) && is.number(v.expires_at) && is.string(v.user_id) ? { access_token: v.access_token, refresh_token: v.refresh_token, expires_at: v.expires_at, user_id: v.user_id } : null;
 
@@ -41,7 +52,8 @@ export const cloudStore = createStore<CloudState>(
     persist: {
       key: 'cloud',
       version: 1,
-      pick: ({ session, profile, deviceId, lastSync, prefsAt }) => ({ session, profile, deviceId, lastSync, prefsAt }) as CloudState,
+      // With a secure store the session is never written to WebView storage.
+      pick: ({ session, profile, deviceId, lastSync, prefsAt }) => ({ session: secureHost() ? null : session, profile, deviceId, lastSync, prefsAt }) as CloudState,
       restore: (raw) => {
         if (!is.record(raw)) return null;
         const profile = is.record(raw.profile) && is.string(raw.profile.id) && is.string(raw.profile.name) ? { id: raw.profile.id, name: raw.profile.name, avatar: validAvatar(raw.profile.avatar) } : null;
@@ -52,6 +64,26 @@ export const cloudStore = createStore<CloudState>(
     },
   },
 );
+
+// Secure store: move a session saved before this version out of WebView storage, load it, and keep
+// it in step with every change from now on.
+(() => {
+  const host = secureHost();
+  if (!host) return;
+  const legacy = cloudStore.getState().session;
+  let stored: CloudSession | null = null;
+  try {
+    const raw = host.secureGet('session');
+    stored = raw ? validSession(JSON.parse(raw)) : null;
+  } catch {
+    stored = null;
+  }
+  if (legacy && !stored) host.secureSet('session', JSON.stringify(legacy));
+  cloudStore.setState({ session: stored ?? legacy });
+  cloudStore.subscribe((s, prev) => {
+    if (s.session !== prev.session) host.secureSet('session', s.session ? JSON.stringify(s.session) : null);
+  });
+})();
 
 export const cloudClient = new CloudClient({
   url: CLOUD_CONFIG.url,

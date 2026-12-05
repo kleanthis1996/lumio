@@ -9,7 +9,7 @@ import { configureUrl, inspectAddon, type InspectResult } from '../../integratio
 import { resourceNames } from '../../integrations/stremio/addons/manifest';
 import type { Manifest } from '../../integrations/stremio/types';
 import { resourceCache } from '../../services/resource';
-import { addonActions, addonStore, type InstalledAddon } from '../../stores/addons';
+import { isMandatoryAddon, addonActions, addonStore, type InstalledAddon } from '../../stores/addons';
 import { experienceStore, PermissionError, selectIsAdvanced } from '../../stores/experience';
 import { toast } from '../../stores/ui';
 import { displayHost, openExternal } from '../../utils/url';
@@ -188,6 +188,8 @@ function AddonCard({ addon, index, total }: { addon: InstalledAddon; index: numb
   const { t } = useT();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const cfg = configureUrl(addon.transportUrl, addon.manifest);
+  // LUMIO's mandatory services: no Remove and no Off (also refused by the add-on store itself).
+  const mandatory = isMandatoryAddon(addon);
   return (
     <li className={`addon ${addon.enabled ? '' : 'is-disabled'}`}>
       <ManifestSummary manifest={addon.manifest} transportUrl={addon.transportUrl} />
@@ -197,8 +199,9 @@ function AddonCard({ addon, index, total }: { addon: InstalledAddon; index: numb
         </p>
       ) : null}
       {addon.origin === 'demo' ? <p className="footnote">{t('addons.demoNote')}</p> : null}
+      {mandatory ? <p className="footnote">{t('services.requiredNote')}</p> : null}
       <div className="addon__actions" data-nav-row={`addon:${addon.transportUrl}`}>
-        <Toggle checked={addon.enabled} label={addon.enabled ? t('addons.enabled') : t('addons.disabled')} onChange={(v) => guarded(() => (addonActions.setEnabled(addon.transportUrl, v), resourceCache.invalidate()))} />
+        {mandatory ? null : <Toggle checked={addon.enabled} label={addon.enabled ? t('addons.enabled') : t('addons.disabled')} onChange={(v) => guarded(() => (addonActions.setEnabled(addon.transportUrl, v), resourceCache.invalidate()))} />}
         <Button
           icon="refresh"
           disabled={addon.status === 'checking'}
@@ -217,7 +220,7 @@ function AddonCard({ addon, index, total }: { addon: InstalledAddon; index: numb
             <Button iconOnly icon="chevronDown" label={t('addons.moveDown')} disabled={index === total - 1} onClick={() => guarded(() => addonActions.move(addon.transportUrl, 1))} />
           </>
         ) : null}
-        {confirmRemove ? (
+        {mandatory ? null : confirmRemove ? (
           <>
             <Button variant="danger" icon="trash" onClick={() => guarded(() => (addonActions.remove(addon.transportUrl), resourceCache.invalidate(), toast(t('addons.removed', { name: addon.manifest.name }))))}>
               {t('addons.confirmRemove')}

@@ -39,3 +39,6 @@ export function languageName(code: string | undefined, locale: string): string |
   const n = NAMES[toIso1(code)];
   return n ? n[locale === 'el' ? 1 : 0] : null;
 }
+
+/** Every language LUMIO can name (ISO 639-1). */
+export const SUPPORTED_LANGUAGES: readonly string[] = Object.keys(NAMES);

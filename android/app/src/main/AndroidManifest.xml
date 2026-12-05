@@ -11,6 +11,17 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Launcher Mode: the other home screens (to return to Android TV Home) and Android Settings. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.HOME_SETTINGS" />
+        </intent>
         <!-- Trailers open in the TV's YouTube app when it is installed. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -49,5 +60,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          LUMIO Launcher Mode (docs/LUMIO_LAUNCHER_MODE.md): the same MainActivity offered as a
+          home screen. Disabled until the device owner turns Launcher Mode on (LauncherController
+          enables it with PackageManager; no permission needed for the app's own components).
+          Turning it off removes LUMIO from the home screens, so Android's own launcher is back.
+          No BOOT_COMPLETED receiver: Android starts the default home screen itself.
+        -->
+        <activity-alias
+            android:name=".LauncherHome"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>
